@@ -204,6 +204,12 @@ def check_solution(
                     continue
                 assert spec.radius is not None
                 cx, cy = pl.center
+                if not (math.isfinite(cx) and math.isfinite(cy)):
+                    invalid_sets.add(set_id)
+                    errors.append(
+                        f"Set {set_id}, piece '{pl.piece_id}': circle center ({cx}, {cy}) contains NaN or Inf."
+                    )
+                    continue
                 r = float(spec.radius)
                 if (
                     cx < r - EPSILON
@@ -239,6 +245,13 @@ def check_solution(
                     errors.append(
                         f"Set {set_id}, piece '{pl.piece_id}': expected {len(spec.vertices)} "
                         f"vertices, got {len(pl.vertices)}."
+                    )
+                    continue
+
+                if not all(math.isfinite(x) and math.isfinite(y) for x, y in pl.vertices):
+                    invalid_sets.add(set_id)
+                    errors.append(
+                        f"Set {set_id}, piece '{pl.piece_id}': polygon vertices contain NaN or Inf."
                     )
                     continue
 
@@ -336,8 +349,12 @@ def evaluate_empty_or_basic(
 def load_placements(path: str | Path) -> List[Placement]:
     """Load placements from a solution JSON file."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or "placements" not in data or not isinstance(
+        data["placements"], list
+    ):
+        raise ValueError("Output JSON must be an object containing a 'placements' list.")
     placements: List[Placement] = []
-    for item in data.get("placements", []):
+    for item in data["placements"]:
         verts = (
             [(float(x), float(y)) for x, y in item["vertices"]]
             if "vertices" in item

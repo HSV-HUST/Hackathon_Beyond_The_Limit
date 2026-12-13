@@ -1,9 +1,12 @@
 """Comprehensive unit tests for the local vector geometry checker."""
 
+import json
 import math
+import tempfile
 import unittest
+from pathlib import Path
 
-from src.checker import check_solution
+from src.checker import check_solution, load_placements
 from src.io_parser import PieceSpec, Placement, Point, ProblemInstance
 
 
@@ -165,6 +168,90 @@ class TestChecker(unittest.TestCase):
         res = check_solution(self.instance, incomplete)
         self.assertFalse(res.valid)
         self.assertEqual(res.num_sets, 0)
+
+    def test_circle_circle_gap(self) -> None:
+        inst = ProblemInstance(
+            length=500,
+            width=500,
+            pieces=[PieceSpec(piece_id="C1", quantity=2, radius=50)],
+        )
+        # Centers 101 mm apart => gap = 101 - 50 - 50 = 1.0 mm (valid)
+        ok = [
+            Placement(set_id=1, piece_id="C1", center=(50.0, 50.0)),
+            Placement(set_id=1, piece_id="C1", center=(151.0, 50.0)),
+        ]
+        self.assertTrue(check_solution(inst, ok).valid)
+
+        # Centers 100.999 mm apart => gap = 0.999 mm (invalid)
+        bad = [
+            Placement(set_id=1, piece_id="C1", center=(50.0, 50.0)),
+            Placement(set_id=1, piece_id="C1", center=(150.999, 50.0)),
+        ]
+        self.assertFalse(check_solution(inst, bad).valid)
+
+    def test_circle_out_of_bounds(self) -> None:
+        inst = ProblemInstance(
+            length=200,
+            width=200,
+            pieces=[PieceSpec(piece_id="C1", quantity=1, radius=50)],
+        )
+        # Touching right & top edges (150, 150) is valid
+        ok = [Placement(set_id=1, piece_id="C1", center=(150.0, 150.0))]
+        self.assertTrue(check_solution(inst, ok).valid)
+
+        # Overflowing right edge by 0.01 mm fails
+        bad = [Placement(set_id=1, piece_id="C1", center=(150.01, 150.0))]
+        self.assertFalse(check_solution(inst, bad).valid)
+
+    def test_mixed_valid_and_invalid_sets(self) -> None:
+        set1_valid = [
+            Placement(set_id=1, piece_id="R1", vertices=[(0, 0), (60, 0), (60, 80), (0, 80)]),
+            Placement(set_id=1, piece_id="R1", vertices=[(180, 0), (180, 60), (100, 60), (100, 0)]),
+            Placement(set_id=1, piece_id="C1", center=(260, 50)),
+        ]
+        # Set 2 is missing one R1 piece
+        set2_invalid = [
+            Placement(set_id=2, piece_id="R1", vertices=[(400, 0), (460, 0), (460, 80), (400, 80)]),
+            Placement(set_id=2, piece_id="C1", center=(660, 50)),
+        ]
+        res = check_solution(self.instance, set1_valid + set2_invalid)
+        self.assertFalse(res.valid)
+        self.assertEqual(res.num_sets, 1)
+
+    def test_reject_nan_and_inf_coordinates(self) -> None:
+        nan_poly = [
+            Placement(
+                set_id=1,
+                piece_id="R1",
+                vertices=[(float("nan"), 0), (60, 0), (60, 80), (0, 80)],
+            ),
+            Placement(set_id=1, piece_id="R1", vertices=[(180, 0), (180, 60), (100, 60), (100, 0)]),
+            Placement(set_id=1, piece_id="C1", center=(260, 50)),
+        ]
+        res_nan = check_solution(self.instance, nan_poly)
+        self.assertFalse(res_nan.valid)
+        self.assertEqual(res_nan.num_sets, 0)
+
+        inf_circle = [
+            Placement(set_id=1, piece_id="R1", vertices=[(0, 0), (60, 0), (60, 80), (0, 80)]),
+            Placement(set_id=1, piece_id="R1", vertices=[(180, 0), (180, 60), (100, 60), (100, 0)]),
+            Placement(set_id=1, piece_id="C1", center=(float("inf"), 50)),
+        ]
+        res_inf = check_solution(self.instance, inf_circle)
+        self.assertFalse(res_inf.valid)
+        self.assertEqual(res_inf.num_sets, 0)
+
+    def test_load_placements_schema_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_missing = Path(tmp) / "missing.json"
+            bad_missing.write_text(json.dumps({"wrong_key": []}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_placements(bad_missing)
+
+            bad_type = Path(tmp) / "bad_type.json"
+            bad_type.write_text(json.dumps({"placements": "not-a-list"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_placements(bad_type)
 
 
 if __name__ == "__main__":
