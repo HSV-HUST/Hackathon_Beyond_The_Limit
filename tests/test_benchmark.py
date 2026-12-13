@@ -39,6 +39,9 @@ class TestBenchmarkRules(unittest.TestCase):
             found_limited = resolve_json_files(root, limit=1)
             self.assertEqual([p.name for p in found_limited], ["set_000000.json"])
 
+            found_all_zero = resolve_json_files(root, limit=0)
+            self.assertEqual([p.name for p in found_all_zero], ["set_000000.json", "set_000001.json"])
+
     def test_valid_solution_scored_normally(self) -> None:
         def valid_solver(_inst: ProblemInstance, _tl: float) -> list[Placement]:
             return [

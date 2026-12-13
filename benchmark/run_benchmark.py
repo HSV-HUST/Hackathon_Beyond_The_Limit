@@ -36,7 +36,7 @@ def resolve_json_files(dataset_dir: Path, limit: Optional[int] = None) -> List[P
         train_dir = dataset_dir / "train"
         if train_dir.is_dir():
             files = sorted(train_dir.glob("*.json"))
-    if limit is not None:
+    if limit is not None and limit > 0:
         files = files[:limit]
     return files
 
@@ -138,7 +138,7 @@ if __name__ == "__main__":
         "--limit",
         type=int,
         default=10,
-        help="Max files to evaluate (omit or pass 0 for all)",
+        help="Max files to evaluate (default: 10; pass 0 for all)",
     )
     parser.add_argument(
         "--time-limit",
