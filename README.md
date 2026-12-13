@@ -152,14 +152,53 @@ python -m unittest discover -s tests -v
 python -m benchmark.run_benchmark data/ITHackathon --limit 10
 ```
 
-### 6.4. Quy ước Git cho nhóm
-- **Không push thẳng code đang dở lên `main`**. Mỗi người tạo nhánh theo tính năng:
-  - `feat/checker` (Nam Hải)
-  - `feat/solver-blf`, `feat/solver-ai` (Minh Dương)
-  - `feat/data-benchmark`, `feat/ui-visualizer` (Hải Yến)
-  - `docs/proposal-s1` (Đình Đạo)
-- Trước khi tạo Pull Request về `main`, chạy `python -m unittest discover -s tests -v` đảm bảo toàn bộ test đều pass.
-- Ghi chép lại mọi công cụ AI và thư viện mới cài đặt vào [AI_USAGE_AND_LICENSES.md](AI_USAGE_AND_LICENSES.md).
+### 6.4. Quy định Git: Tạo nhánh, Pull, Push & Duyệt Merge
+
+> **Nguyên tắc cốt lõi:** Nhánh `main` được bảo vệ (**Branch Protection**). **Cấm push trực tiếp lên `main`**. Mọi thay đổi đều phải tạo **Pull Request (PR)** và **chỉ Team Lead – Nam Hải (`@NAMHAIIT2HUST`)** có quyền duyệt (Approve) và Merge vào `main`.
+
+#### 1. Quy tắc đặt tên nhánh (Branch Naming)
+Luôn tách nhánh mới từ `main` mới nhất theo định dạng `<loại>/<tên-ngắn-gọn>`:
+- `feat/<tên>`: Tính năng mới (ví dụ: `feat/checker`, `feat/solver-blf`, `feat/solver-ai`, `feat/ui-visualizer`).
+- `fix/<tên>`: Sửa lỗi (ví dụ: `fix/svg-y-axis`, `fix/gap-tolerance`).
+- `data/<tên>`: Xử lý dữ liệu / benchmark (ví dụ: `data/eda-benchmark`).
+- `docs/<tên>`: Tài liệu, báo cáo Mẫu S1, README (ví dụ: `docs/proposal-s1`).
+- `chore/<tên>`: Cấu hình, test, refactor nhỏ.
+
+#### 2. Quy trình Pull – Code – Push chuẩn (bắt buộc làm mỗi ngày)
+```powershell
+# Bước 1: Luôn cập nhật main mới nhất trước khi làm việc
+git checkout main
+git pull origin main
+
+# Bước 2: Tạo nhánh mới (nếu bắt đầu task mới)
+git checkout -b feat/ten-task
+
+# (Hoặc nếu đã có nhánh, đồng bộ main mới nhất vào nhánh mình để tránh conflict)
+git checkout feat/ten-task
+git merge main
+
+# Bước 3: Code, chạy test và kiểm tra file thay đổi
+python -m unittest discover -s tests -v
+git status
+
+# Bước 4: Commit rõ ràng (theo Conventional Commits) và Push lên nhánh riêng
+git add <các-file-liên-quan>
+git commit -m "feat: mô tả ngắn gọn việc đã làm"
+git push -u origin feat/ten-task
+```
+
+#### 3. Quy ước Commit Message
+Dùng tiền tố rõ ràng: `feat:`, `fix:`, `docs:`, `data:`, `test:`, `refactor:`, `chore:`.
+- Ví dụ tốt: `feat: implement bottom-left fill baseline with 15-deg rotation`
+- Tránh viết: `update`, `fix bug`, `done`.
+
+#### 4. Quy trình tạo Pull Request (PR) & Duyệt Merge
+1. Sau khi `git push`, vào GitHub tạo **Pull Request** từ nhánh của bạn vào `main`.
+2. Điền đầy đủ mẫu PR (liên kết Issue bằng `Closes #<số-issue>`, mô tả thay đổi, kết quả test).
+3. GitHub sẽ tự động gắn reviewer là **@NAMHAIIT2HUST** (qua `.github/CODEOWNERS`).
+4. **Nam Hải** sẽ review code, yêu cầu chỉnh sửa nếu cần (Request Changes) và là người duy nhất bấm **Merge** vào `main` sau khi đạt yêu cầu.
+5. **Không tự ý merge, không force-push (`git push -f`)** lên nhánh chung, không push thư mục `data/`, `.venv/`, file output/SVG tạm.
+6. Nếu cài thư viện mới hoặc dùng công cụ AI hỗ trợ, **bắt buộc** cập nhật `requirements.txt` và [AI_USAGE_AND_LICENSES.md](AI_USAGE_AND_LICENSES.md) ngay trong PR đó.
 
 ---
 
