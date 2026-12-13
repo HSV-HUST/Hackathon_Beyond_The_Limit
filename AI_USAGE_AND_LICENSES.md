@@ -1,0 +1,16 @@
+# Khai báo sử dụng công cụ AI & Tài nguyên bên thứ ba
+
+Theo **Điều 10** và **Điều 22** Thể lệ cuộc thi *IT Hackathon 2026*, nhóm ghi nhận đầy đủ các công cụ AI và thư viện mã nguồn mở được sử dụng trong quá trình phát triển sản phẩm.
+
+## 1. Công cụ AI đã sử dụng
+| Thời gian | Công cụ AI | Phạm vi sử dụng | Mục đích | Ghi chú kiểm tra |
+| :--- | :--- | :--- | :--- | :--- |
+| 13/12/2026 | *(Điền tên công cụ nếu dùng)* | Khung dự án / Gợi ý thuật toán | Hỗ trợ khởi tạo cấu trúc code & kiểm thử | Nhóm tự kiểm tra và chịu trách nhiệm toàn bộ mã nguồn |
+
+## 2. Thư viện mã nguồn mở & Tài nguyên bên thứ ba
+| Tên thư viện / Tài nguyên | Giấy phép (License) | Mục đích sử dụng |
+| :--- | :--- | :--- |
+| `shapely` | BSD-3-Clause | Tính toán hình học 2D vector |
+| `numpy` | BSD-3-Clause | Tính toán ma trận, phép quay và tọa độ |
+| `pytest` | MIT | Kiểm thử tự động |
+| Dataset `ITHackathon` (BTC) | Theo quy định cuộc thi | Dữ liệu huấn luyện & benchmark |
