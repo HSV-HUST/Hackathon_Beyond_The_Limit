@@ -299,6 +299,8 @@ class NfpCache:
     let `nfp_0 = cache.get_nfp(rot_a, rot_b)`. Any `(x_b, y_b)` NOT strictly inside
     `translate(nfp_0, x_a, y_a)` (including points ON the boundary of `nfp_0`) is guaranteed
     to satisfy true Euclidean clearance `>= 2 * half_gap + extra_margin > 1.0 mm`.
+
+    Note: Keys are scoped by `piece_id`, so create a fresh `NfpCache` per `ProblemInstance`.
     """
 
     def __init__(
