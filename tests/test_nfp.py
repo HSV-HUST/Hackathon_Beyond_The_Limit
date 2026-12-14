@@ -6,10 +6,17 @@ from pathlib import Path
 
 from shapely.geometry import MultiPoint, Polygon
 
-from src.checker import check_solution
+from src.checker import check_solution, piece_area
 from src.geometry_utils import SheetCollisionIndex, build_placement
 from src.io_parser import PieceSpec, ProblemInstance, load_instance
-from src.nfp import NfpCache, _is_ccw_convex, convex_decompose, minkowski_sum_convex
+from src.nfp import (
+    NfpCache,
+    NfpSheet,
+    _is_ccw_convex,
+    compute_ifp,
+    convex_decompose,
+    minkowski_sum_convex,
+)
 
 U_VERTS = [(0, 0), (120, 0), (120, 100), (90, 100), (90, 25), (30, 25), (30, 100), (0, 100)]
 DATASET_FILE = Path("data/ITHackathon/train/set_000000.json")
@@ -153,6 +160,123 @@ class TestNfpCache(unittest.TestCase):
         warm = time.perf_counter() - t1
         self.assertLess(cold, 2.0)
         self.assertLess(warm, 1e-3)
+
+
+class TestNfpSheet(unittest.TestCase):
+    def test_concave_cavity_nesting_u_shape(self) -> None:
+        """NfpSheet should automatically tuck small polygon & circle inside the U-shape cavity."""
+        u_spec = PieceSpec("U1", 1, vertices=U_VERTS)
+        r_spec = PieceSpec("R1", 1, vertices=[(0, 0), (40, 0), (40, 30), (0, 30)])
+        c_spec = PieceSpec("C1", 1, radius=15)
+        inst = ProblemInstance(500, 300, [u_spec, r_spec, c_spec])
+
+        sheet = NfpSheet(inst.length, inst.width)
+        rot_u = sheet.cache.get_rotated_piece(u_spec, 0.0)
+        rot_r = sheet.cache.get_rotated_piece(r_spec, 0.0)
+        rot_c = sheet.cache.get_rotated_piece(c_spec, 0.0)
+
+        p_u = sheet.find_best_position(rot_u)
+        self.assertEqual(p_u, (0.0, 0.0))
+        sheet.insert(rot_u, *p_u)  # type: ignore[misc]
+
+        p_r = sheet.find_best_position(rot_r, rule="bottom_left")
+        self.assertIsNotNone(p_r)
+        assert p_r is not None
+        # Cavity is x in [30, 90], y >= 25; R1 (40x30) must tuck INSIDE (x < 120)
+        self.assertLess(p_r[0], 50.0)
+        self.assertGreater(p_r[1], 25.0)
+        sheet.insert(rot_r, *p_r)
+
+        p_c = sheet.find_best_position(rot_c, rule="bottom_left")
+        self.assertIsNotNone(p_c)
+        assert p_c is not None
+        # Circle (diameter 30) also fits inside the cavity above R1 (x < 120)
+        self.assertLess(p_c[0], 90.0)
+        sheet.insert(rot_c, *p_c)
+
+        placements = [
+            build_placement(1, rot_u, *p_u),  # type: ignore[misc]
+            build_placement(1, rot_r, *p_r),
+            build_placement(1, rot_c, *p_c),
+        ]
+        res = check_solution(inst, placements)
+        self.assertTrue(res.valid, res.errors)
+        self.assertEqual(res.num_sets, 1)
+
+    def test_oversized_and_exact_fit_ifp(self) -> None:
+        r_spec = PieceSpec("R1", 1, vertices=[(0, 0), (100, 0), (100, 50), (0, 50)])
+        cache = NfpCache()
+        rot = cache.get_rotated_piece(r_spec, 0.0)
+
+        self.assertIsNone(compute_ifp(rot, 99.0, 50.0))
+        self.assertIsNone(compute_ifp(rot, 100.0, 49.0))
+
+        # Exact fit 100 x 50 -> degenerate point IFP at (0, 0)
+        sheet = NfpSheet(100.0, 50.0, cache=cache)
+        pos = sheet.find_best_position(rot)
+        self.assertEqual(pos, (0.0, 0.0))
+
+    def test_pop_clear_deadline_and_rules(self) -> None:
+        r_spec = PieceSpec("R1", 2, vertices=[(0, 0), (50, 0), (50, 40), (0, 40)])
+        sheet = NfpSheet(300.0, 200.0)
+        rot = sheet.cache.get_rotated_piece(r_spec, 0.0)
+
+        p1 = sheet.find_best_position(rot)
+        self.assertEqual(p1, (0.0, 0.0))
+        sheet.insert(rot, 0.0, 0.0)
+
+        # Pop undoes insert -> (0, 0) available again
+        sheet.pop()
+        self.assertEqual(len(sheet), 0)
+        self.assertEqual(sheet.find_best_position(rot), (0.0, 0.0))
+
+        sheet.insert(rot, 0.0, 0.0)
+        p2_bu = sheet.find_best_position(rot, rule="bottom_up")
+        p2_mb = sheet.find_best_position(rot, rule="min_bound")
+        self.assertIsNotNone(p2_bu)
+        self.assertIsNotNone(p2_mb)
+        # bottom_up prefers y=0 next to R1; min_bound stacks at x=0 (y > 40) to keep max_x=50
+        assert p2_bu is not None and p2_mb is not None
+        self.assertAlmostEqual(p2_bu[1], 0.0, places=6)
+        self.assertAlmostEqual(p2_mb[0], 0.0, places=6)
+
+        # Expired deadline returns None immediately
+        self.assertIsNone(sheet.find_best_position(rot, deadline=time.perf_counter() - 1.0))
+
+        with self.assertRaises(ValueError):
+            sheet.find_best_position(rot, rule="invalid_rule")
+
+        # clear() resets pieces while keeping NFP cache warm
+        cached_before = len(sheet.cache)
+        sheet.clear()
+        self.assertEqual(len(sheet), 0)
+        self.assertEqual(len(sheet.cache), cached_before)
+
+    @unittest.skipUnless(DATASET_FILE.exists(), "dataset not cloned")
+    def test_real_dataset_multi_set_nesting(self) -> None:
+        """Pack multiple complete garment sets from set_000000.json and verify with checker."""
+        inst = load_instance(DATASET_FILE)
+        sheet = NfpSheet(inst.length, inst.width)
+        ordered_specs = sorted(inst.pieces, key=piece_area, reverse=True)
+        placements = []
+
+        t0 = time.perf_counter()
+        target_sets = 2
+        for set_id in range(1, target_sets + 1):
+            for spec in ordered_specs:
+                rot = sheet.cache.get_rotated_piece(spec, 0.0)
+                for _ in range(spec.quantity):
+                    pos = sheet.find_best_position(rot, rule="bottom_left")
+                    self.assertIsNotNone(pos, f"Failed placing {spec.piece_id} in set {set_id}")
+                    assert pos is not None
+                    sheet.insert(rot, pos[0], pos[1])
+                    placements.append(build_placement(set_id, rot, pos[0], pos[1]))
+        elapsed = time.perf_counter() - t0
+
+        res = check_solution(inst, placements)
+        self.assertTrue(res.valid, res.errors)
+        self.assertEqual(res.num_sets, target_sets)
+        self.assertLess(elapsed, 15.0)
 
 
 if __name__ == "__main__":
