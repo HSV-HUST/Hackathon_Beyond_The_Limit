@@ -12,16 +12,27 @@ Implements:
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Sequence, Tuple, Union
+import time
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from shapely import affinity, constrained_delaunay_triangles, unary_union
+from shapely.geometry import (
+    GeometryCollection,
+    LineString,
+    MultiLineString,
+    MultiPoint,
+    MultiPolygon,
+)
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import Polygon as ShapelyPolygon
+from shapely.geometry import box as shapely_box
 from shapely.geometry.base import BaseGeometry
 
 from .geometry_utils import (
     DEFAULT_HALF_GAP_MM,
     RotatedPiece,
+    SheetCollisionIndex,
     get_bbox,
     normalize_vertices,
     prepare_rotated_piece,
@@ -472,12 +483,214 @@ class NfpCache:
         return raw_nfp.buffer(g * scale, quad_segs=self.quad_segs)
 
 
+def compute_ifp(
+    rot_piece: RotatedPiece,
+    sheet_length: float,
+    sheet_width: float,
+    margin: float = 0.0,
+) -> Optional[BaseGeometry]:
+    """Compute Inner-Fit Polygon (valid reference region inside `[0, L] x [0, W]`).
+
+    Returns a `Polygon` (or degenerate `LineString`/`Point` on exact fit),
+    or `None` if `rot_piece` cannot fit inside the sheet.
+    """
+    min_x = float(margin)
+    min_y = float(margin)
+    max_x = float(sheet_length) - rot_piece.width - float(margin)
+    max_y = float(sheet_width) - rot_piece.height - float(margin)
+
+    if max_x < min_x - 1e-12 or max_y < min_y - 1e-12:
+        return None
+
+    # Clamp sub-picometer negative span to exact degeneracy
+    if max_x < min_x:
+        max_x = min_x
+    if max_y < min_y:
+        max_y = min_y
+
+    if max_x == min_x and max_y == min_y:
+        return ShapelyPoint(min_x, min_y)
+    if max_x == min_x or max_y == min_y:
+        return LineString([(min_x, min_y), (max_x, max_y)])
+    return shapely_box(min_x, min_y, max_x, max_y)
+
+
+def _extract_candidate_points(geom: BaseGeometry) -> List[Point]:
+    """Collect all boundary vertices from any Shapely feasible geometry (exterior & interiors)."""
+    if geom.is_empty:
+        return []
+    if isinstance(geom, ShapelyPoint):
+        return [(float(geom.x), float(geom.y))]
+    if isinstance(geom, LineString):
+        return [(float(x), float(y)) for x, y in geom.coords]
+    if isinstance(geom, ShapelyPolygon):
+        pts: List[Point] = [(float(x), float(y)) for x, y in geom.exterior.coords[:-1]]
+        for interior in geom.interiors:
+            pts.extend((float(x), float(y)) for x, y in interior.coords[:-1])
+        return pts
+    if isinstance(geom, (MultiPoint, MultiLineString, MultiPolygon, GeometryCollection)):
+        pts = []
+        for sub in geom.geoms:
+            pts.extend(_extract_candidate_points(sub))
+        return pts
+    return []
+
+
+@dataclass(frozen=True)
+class _PlacedNfpItem:
+    rot_piece: RotatedPiece
+    dx: float
+    dy: float
+
+
+class NfpSheet:
+    """NFP/IFP-based placement engine with spatial pruning and `SheetCollisionIndex` verification.
+
+    Designed as a drop-in geometric placer for BLF, Simulated Annealing, Genetic Algorithm,
+    or Beam Search solvers.
+    """
+
+    def __init__(
+        self,
+        sheet_length: float,
+        sheet_width: float,
+        cache: Optional[NfpCache] = None,
+        sheet_margin: float = 0.0,
+    ) -> None:
+        self.sheet_length = float(sheet_length)
+        self.sheet_width = float(sheet_width)
+        self.sheet_margin = float(sheet_margin)
+        self.cache = cache if cache is not None else NfpCache()
+        self._collision_index = SheetCollisionIndex(
+            self.sheet_length, self.sheet_width, sheet_margin=self.sheet_margin
+        )
+        self._placed: List[_PlacedNfpItem] = []
+
+    def __len__(self) -> int:
+        return len(self._placed)
+
+    @property
+    def current_max_x(self) -> float:
+        """Rightmost occupied x-coordinate across currently placed pieces."""
+        if not self._placed:
+            return 0.0
+        return max(item.dx + item.rot_piece.width for item in self._placed)
+
+    def clear(self) -> None:
+        """Remove all placed pieces (keeps `self.cache` warm across iterations)."""
+        self._placed.clear()
+        self._collision_index.clear()
+
+    def pop(self) -> None:
+        """Undo the most recent `insert` (for backtracking / Local Search)."""
+        self._placed.pop()
+        self._collision_index.pop()
+
+    def insert(self, rot_piece: RotatedPiece, dx: float, dy: float) -> None:
+        """Record `rot_piece` placed at `(dx, dy)`."""
+        self._placed.append(_PlacedNfpItem(rot_piece=rot_piece, dx=float(dx), dy=float(dy)))
+        self._collision_index.insert(rot_piece, dx, dy)
+
+    def can_place(self, rot_piece: RotatedPiece, dx: float, dy: float) -> bool:
+        """Verify placement via the internal `SheetCollisionIndex`."""
+        return self._collision_index.can_place(rot_piece, dx, dy)
+
+    def find_best_position(
+        self,
+        rot_piece: RotatedPiece,
+        rule: str = "bottom_left",
+        deadline: Optional[float] = None,
+    ) -> Optional[Point]:
+        """Find the best valid `(dx, dy)` for `rot_piece` on the feasible region `IFP \\ U NFP`.
+
+        Supported `rule` values:
+        - `"bottom_left"`: minimize `x`, then `y` (standard strip-length minimization).
+        - `"bottom_up"`: minimize `y`, then `x`.
+        - `"min_bound"`: minimize resulting sheet length `max(current_max_x, x + w)`, then `x`, `y`.
+
+        If `deadline` (a `time.perf_counter()` timestamp) is reached, returns `None` early.
+        """
+        if deadline is not None and time.perf_counter() >= deadline:
+            return None
+
+        ifp = compute_ifp(rot_piece, self.sheet_length, self.sheet_width, self.sheet_margin)
+        if ifp is None:
+            return None
+
+        min_x = self.sheet_margin
+        min_y = self.sheet_margin
+        max_x = max(min_x, self.sheet_length - rot_piece.width - self.sheet_margin)
+        max_y = max(min_y, self.sheet_width - rot_piece.height - self.sheet_margin)
+
+        # Fast path: empty sheet -> place directly at (min_x, min_y)
+        if not self._placed:
+            return (min_x, min_y) if self._collision_index.can_place(rot_piece, min_x, min_y) else None
+
+        ifp_x0, ifp_y0, ifp_x1, ifp_y1 = ifp.bounds
+        active_nfps: List[BaseGeometry] = []
+        for item in self._placed:
+            if deadline is not None and time.perf_counter() >= deadline:
+                return None
+            nfp_0 = self.cache.get_nfp(item.rot_piece, rot_piece)
+            nx0, ny0, nx1, ny1 = nfp_0.bounds
+            if (
+                nx1 + item.dx < ifp_x0
+                or nx0 + item.dx > ifp_x1
+                or ny1 + item.dy < ifp_y0
+                or ny0 + item.dy > ifp_y1
+            ):
+                continue
+            active_nfps.append(affinity.translate(nfp_0, xoff=item.dx, yoff=item.dy))
+
+        if not active_nfps:
+            feasible: BaseGeometry = ifp
+        else:
+            forbidden = active_nfps[0] if len(active_nfps) == 1 else unary_union(active_nfps)
+            feasible = ifp.difference(forbidden)
+
+        if feasible.is_empty:
+            return None
+
+        raw_candidates = _extract_candidate_points(feasible)
+        if not raw_candidates:
+            return None
+
+        # Clamp tiny floating-point edge jitter into [min_x, max_x] x [min_y, max_y]
+        candidates: List[Point] = [
+            (min(max(x, min_x), max_x), min(max(y, min_y), max_y))
+            for x, y in raw_candidates
+        ]
+
+        if rule == "bottom_left":
+            candidates.sort(key=lambda p: (p[0], p[1]))
+        elif rule == "bottom_up":
+            candidates.sort(key=lambda p: (p[1], p[0]))
+        elif rule == "min_bound":
+            cur_max_x = self.current_max_x
+            w = rot_piece.width
+            candidates.sort(key=lambda p: (max(cur_max_x, p[0] + w), p[0], p[1]))
+        else:
+            raise ValueError(
+                f"Unknown placement rule '{rule}'. Expected 'bottom_left', 'bottom_up', or 'min_bound'."
+            )
+
+        for cx, cy in candidates:
+            if deadline is not None and time.perf_counter() >= deadline:
+                return None
+            if self._collision_index.can_place(rot_piece, cx, cy):
+                return (cx, cy)
+
+        return None
+
+
 __all__ = [
     "CIRCLE_NFP_QUAD_SEGS",
     "DEFAULT_NFP_EXTRA_MARGIN_MM",
     "DEFAULT_NFP_QUAD_SEGS",
     "NfpCache",
     "NfpCacheKey",
+    "NfpSheet",
+    "compute_ifp",
     "convex_decompose",
     "get_bbox",
     "minkowski_sum_convex",
