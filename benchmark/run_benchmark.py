@@ -29,13 +29,27 @@ class BenchmarkEntry:
     errors_count: int
 
 
-def resolve_json_files(dataset_dir: Path, limit: Optional[int] = None) -> List[Path]:
-    """Locate JSON test files in `dataset_dir`, auto-descending into `train/` if present."""
+def resolve_json_files(
+    dataset_dir: Path, limit: Optional[int] = None, *, manifest: Optional[Path] = None
+) -> List[Path]:
+    """Locate JSON files in the dataset root or train directory, in manifest order if given."""
     files = sorted(dataset_dir.glob("*.json"))
     if not files:
         train_dir = dataset_dir / "train"
         if train_dir.is_dir():
             files = sorted(train_dir.glob("*.json"))
+    if manifest is not None:
+        names = manifest.read_text(encoding="utf-8").split()
+        if not names or len(names) != len(set(names)):
+            raise ValueError(f"{manifest}: expected a nonempty list of unique filenames")
+        by_name = {path.name: path for path in files}
+        missing = [name for name in names if name not in by_name]
+        if missing:
+            raise ValueError(
+                f"{manifest}: {len(missing)} files not found in {dataset_dir} "
+                f"(first: {missing[0]})"
+            )
+        files = [by_name[name] for name in names]
     if limit is not None and limit > 0:
         files = files[:limit]
     return files
@@ -99,8 +113,10 @@ def run(
     dataset_dir: Path,
     limit: Optional[int] = 10,
     time_limit_sec: float = OFFICIAL_TIME_LIMIT_SEC,
+    *,
+    manifest: Optional[Path] = None,
 ) -> None:
-    files = resolve_json_files(dataset_dir, limit=limit)
+    files = resolve_json_files(dataset_dir, limit=limit, manifest=manifest)
     if not files:
         print(f"No JSON files found in {dataset_dir} (or {dataset_dir / 'train'})")
         return
@@ -137,9 +153,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--limit",
         type=int,
-        default=10,
-        help="Max files to evaluate (default: 10; pass 0 for all)",
+        help="Max files to evaluate (default: 10 without a manifest; pass 0 for all)",
     )
+    parser.add_argument("--manifest", type=Path, help="Ordered list of dataset filenames")
     parser.add_argument(
         "--time-limit",
         type=float,
@@ -147,5 +163,7 @@ if __name__ == "__main__":
         help="Per-instance time limit in seconds (official: 120.0)",
     )
     args = parser.parse_args()
-    file_limit = None if args.limit <= 0 else args.limit
-    run(args.dataset_dir, limit=file_limit, time_limit_sec=args.time_limit)
+    file_limit = 10 if args.limit is None and args.manifest is None else args.limit
+    run(
+        args.dataset_dir, limit=file_limit, time_limit_sec=args.time_limit, manifest=args.manifest
+    )

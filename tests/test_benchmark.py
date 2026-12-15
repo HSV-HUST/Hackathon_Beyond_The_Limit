@@ -42,6 +42,28 @@ class TestBenchmarkRules(unittest.TestCase):
             found_all_zero = resolve_json_files(root, limit=0)
             self.assertEqual([p.name for p in found_all_zero], ["set_000000.json", "set_000001.json"])
 
+    def test_manifest_order_and_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            train = root / "train"
+            train.mkdir()
+            for name in ("a.json", "b.json", "c.json"):
+                (train / name).write_text("{}", encoding="utf-8")
+            manifest = root / "dev.txt"
+            manifest.write_text("c.json\na.json\n", encoding="utf-8")
+
+            files = resolve_json_files(root, manifest=manifest)
+            self.assertEqual([path.name for path in files], ["c.json", "a.json"])
+            self.assertEqual(resolve_json_files(root, 1, manifest=manifest), files[:1])
+
+            manifest.write_text("c.json\nmissing.json\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing.json"):
+                resolve_json_files(root, 1, manifest=manifest)
+
+            manifest.write_text("c.json\nc.json\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unique"):
+                resolve_json_files(root, manifest=manifest)
+
     def test_valid_solution_scored_normally(self) -> None:
         def valid_solver(_inst: ProblemInstance, _tl: float) -> list[Placement]:
             return [
