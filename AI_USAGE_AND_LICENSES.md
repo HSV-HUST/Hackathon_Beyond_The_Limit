@@ -6,6 +6,7 @@ Theo **Điều 10** và **Điều 22** Thể lệ cuộc thi *IT Hackathon 2026*
 | Thời gian | Công cụ AI | Phạm vi sử dụng | Mục đích | Ghi chú kiểm tra |
 | :--- | :--- | :--- | :--- | :--- |
 | 13/12/2026 | *(Điền tên công cụ nếu dùng)* | Khung dự án / Gợi ý thuật toán | Hỗ trợ khởi tạo cấu trúc code & kiểm thử | Nhóm tự kiểm tra và chịu trách nhiệm toàn bộ mã nguồn |
+| 14–15/12/2026 | OpenAI Codex | Issue #5 – EDA và chia tập benchmark | Hỗ trợ viết script, chạy thống kê, lập danh sách Dev/Val/Full và soạn báo cáo | Đã chạy trên đủ 1.000 file BTC và đối chiếu danh sách đầu ra |
 
 ## 2. Thư viện mã nguồn mở & Tài nguyên bên thứ ba
 | Tên thư viện / Tài nguyên | Giấy phép (License) | Mục đích sử dụng |
