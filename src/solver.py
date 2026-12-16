@@ -1,17 +1,104 @@
-"""Main solver interface for 2D irregular nesting."""
+"""Bottom-left-fill solver for 2D irregular nesting."""
 
 from __future__ import annotations
 
+import time
 from typing import List
 
+from .checker import piece_area
+from .geometry_utils import (
+    SheetCollisionIndex,
+    build_placement,
+    piece_concavity_ratio,
+    piece_perimeter,
+    prepare_rotated_piece,
+)
 from .io_parser import Placement, ProblemInstance
 
 
-def solve(instance: ProblemInstance, time_limit_sec: float = 100.0) -> List[Placement]:
-    """Solve a nesting instance within the given time budget.
+def _find_position(index, boxes, rotations, hx, hy, deadline):
+    xs, ys = {0.0}, {0.0}
+    for _, _, x1, y1 in boxes:
+        if time.monotonic() >= deadline:
+            return None
+        xs.add(x1 + hx + 0.001)
+        ys.add(y1 + hy + 0.001)
+    if time.monotonic() >= deadline:
+        return None
+    xs, ys = sorted(xs), sorted(ys)
+    for x in xs:
+        for y in ys:
+            for rot in rotations:
+                if time.monotonic() >= deadline:
+                    return None
+                if index.can_place(rot, x, y):
+                    return rot, x, y
+    return None
 
-    Currently returns an empty valid placement list as a baseline skeleton.
-    """
-    _ = instance
-    _ = time_limit_sec
-    return []
+
+def solve(instance: ProblemInstance, time_limit_sec: float = 100.0) -> List[Placement]:
+    return _solve(instance, time_limit_sec, ordering="area", angle_step=30)
+
+
+def _solve(
+    instance: ProblemInstance,
+    time_limit_sec: float,
+    *,
+    ordering: str,
+    angle_step: int,
+) -> List[Placement]:
+    start = time.monotonic()
+    deadline = start + max(0.0, min(max(0.0, time_limit_sec), 120.0) - 0.1)
+    measures = {"area": piece_area, "perimeter": piece_perimeter, "concavity": piece_concavity_ratio}
+    if ordering not in measures or angle_step not in (15, 30):
+        raise ValueError("Unsupported ordering or angle step")
+    if time.monotonic() >= deadline:
+        return []
+
+    ranked = []
+    for spec in instance.pieces:
+        if time.monotonic() >= deadline:
+            return []
+        ranked.append((measures[ordering](spec), spec))
+    ranked.sort(key=lambda item: -item[0])
+    prepared = []
+    for _, spec in ranked:
+        angles = (0,) if spec.is_circle else range(0, 360, angle_step)
+        rotations = []
+        for angle in angles:
+            if time.monotonic() >= deadline:
+                return []
+            rotations.append(prepare_rotated_piece(spec, angle))
+        hx = max(-rot.buf_bbox_at_origin[0] for rot in rotations)
+        hy = max(-rot.buf_bbox_at_origin[1] for rot in rotations)
+        prepared.append((spec.quantity, rotations, hx, hy))
+    if not any(quantity > 0 for quantity, _, _, _ in prepared):
+        return []
+
+    index = SheetCollisionIndex(instance.length, instance.width)
+    output: List[Placement] = []
+    boxes = []
+    set_id = 1
+    while True:
+        mark = len(output)
+        for quantity, rotations, hx, hy in prepared:
+            for _ in range(quantity):
+                position = _find_position(index, boxes, rotations, hx, hy, deadline)
+                if position is None:
+                    break
+                rot, x, y = position
+                index.insert(rot, x, y)
+                output.append(build_placement(set_id, rot, x, y))
+                x0, y0, x1, y1 = rot.buf_bbox_at_origin
+                boxes.append((x0 + x, y0 + y, x1 + x, y1 + y))
+            else:
+                continue
+            break
+        else:
+            set_id += 1
+            continue
+        while len(output) > mark:
+            index.pop()
+            output.pop()
+            boxes.pop()
+        return output
