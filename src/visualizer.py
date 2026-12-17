@@ -56,7 +56,10 @@ def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
     label(60, 49, "Sơ đồ cắt vải", 28, weight="bold")
     label(310, 48, f"{length} × {width} mm   ·   {len(placements)} mảnh", 19)
     if result.valid:
-        status = f"Hợp lệ   ·   {result.num_sets} bộ   ·   Dùng vải {result.utilization:.1%}"
+        status = (
+            f"Hợp lệ   ·   {result.num_sets} bộ   ·   "
+            f"WA {result.waste_area:,.0f} mm²   ·   Dùng vải {result.utilization:.1%}"
+        )
     else:
         status = f"{len(result.errors)} lỗi"
         if flagged:

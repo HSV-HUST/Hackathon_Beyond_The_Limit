@@ -1,7 +1,15 @@
+import io
+import json
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from src.io_parser import PieceSpec, Placement, ProblemInstance
+from src.visualizer import main as visualizer_main
 from src.visualizer import render_svg
 
 
@@ -34,4 +42,54 @@ class TestVisualizer(unittest.TestCase):
 
     def test_empty_sheet(self):
         svg = ET.fromstring(render_svg(ProblemInstance(6000, 1500, []), []))
-        self.assertIn("0 bộ", "".join(svg.itertext()))
+        text = "".join(svg.itertext())
+        self.assertIn("0 bộ", text)
+        self.assertIn("WA 9,000,000 mm²", text)
+
+    def test_invalid_dimensions_unknown_piece_and_nan(self):
+        with self.assertRaises(ValueError):
+            render_svg(ProblemInstance(0, 50, []), [])
+        with self.assertRaises(ValueError):
+            render_svg(ProblemInstance(100, -10, []), [])
+
+        inst = ProblemInstance(100, 50, [
+            PieceSpec("R1", 1, [(0, 0), (10, 0), (10, 10), (0, 10)]),
+            PieceSpec("C1", 1, radius=5),
+        ])
+        with self.assertRaises(ValueError):
+            render_svg(inst, [Placement(1, "UNKNOWN", [(0, 0), (10, 0), (10, 10), (0, 10)])])
+        with self.assertRaises(ValueError):
+            render_svg(inst, [Placement(1, "R1", [(float("nan"), 0), (10, 0), (10, 10), (0, 10)])])
+        with self.assertRaises(ValueError):
+            render_svg(inst, [Placement(1, "C1", center=(float("inf"), 10))])
+
+    def test_cli_outputs_svg_and_rejects_non_svg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            in_path = root / "in.json"
+            out_path = root / "out.json"
+            svg_path = root / "layout.svg"
+            png_path = root / "layout.png"
+
+            in_path.write_text(json.dumps({
+                "L": 200,
+                "W": 100,
+                "pieces": [{"id": "C1", "quantity": 1, "radius": 10}],
+            }), encoding="utf-8")
+            out_path.write_text(json.dumps({
+                "placements": [{"set_id": 1, "piece_id": "C1", "center": [20, 20]}],
+            }), encoding="utf-8")
+
+            with patch.object(sys, "argv", ["visualizer", str(in_path), str(out_path), str(svg_path)]):
+                visualizer_main()
+
+            self.assertTrue(svg_path.exists())
+            parsed = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+            self.assertTrue(parsed.tag.endswith("svg"))
+            self.assertIn("WA ", "".join(parsed.itertext()))
+
+            with patch.object(sys, "argv", ["visualizer", str(in_path), str(out_path), str(png_path)]):
+                with redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as ctx:
+                        visualizer_main()
+                    self.assertNotEqual(ctx.exception.code, 0)
