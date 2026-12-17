@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .checker import MIN_GAP_MM, check_solution, load_placements
+from .checker import CheckResult, MIN_GAP_MM, check_solution, load_placements
 from .io_parser import Placement, ProblemInstance, load_instance
 
 COLORS = ("#078477", "#4062ba", "#d78921", "#8856b7", "#259bc1", "#648934",
@@ -26,13 +26,15 @@ def _set_color(index: int) -> str:
     return "#" + "".join(f"{round(channel * 255):02x}" for channel in rgb)
 
 
-def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
+def render_svg(instance: ProblemInstance, placements: list[Placement],
+               *, result: CheckResult | None = None) -> str:
     """Draw submitted coordinates, using the checker's exact gap decisions."""
     length, width = instance.length, instance.width
     if min(length, width) <= 0:
         raise ValueError("Sheet dimensions must be positive")
     specs = {piece.piece_id: piece for piece in instance.pieces}
-    result = check_solution(instance, placements)
+    if result is None:
+        result = check_solution(instance, placements)
     flagged = {index for pair in result.gap_pairs for index in pair}
     sets = sorted({p.set_id for p in placements})
     colors = {sid: _set_color(i) for i, sid in enumerate(sets)}

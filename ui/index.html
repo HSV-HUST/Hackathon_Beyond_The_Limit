@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beyond · Sơ đồ cắt vải</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>Beyond</div>
+  <span class="product">Nesting Studio</span>
+  <span class="local"><i></i>Chạy cục bộ</span>
+</div></header>
+<main class="wrap">
+  <div class="heading"><h1>Sơ đồ cắt vải</h1><button id="export" disabled><span data-icon="download"></span> Tải SVG</button></div>
+  <div class="workspace">
+    <aside class="panel">
+      <h2>Dữ liệu đầu vào</h2>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <button id="drop"><span data-icon="upload"></span><strong>Chọn tệp JSON</strong><small>hoặc kéo thả tệp vào đây</small></button>
+      <button id="sample">Dùng dữ liệu mẫu</button>
+      <div class="filename"><span data-icon="file"></span><strong id="name">Chưa chọn tệp</strong></div>
+      <dl>
+        <div><dt>Khổ vải</dt><dd id="size">—</dd></div>
+        <div><dt>Loại mảnh</dt><dd id="types">—</dd></div>
+        <div><dt>Mảnh mỗi bộ</dt><dd id="quantity">—</dd></div>
+      </dl>
+      <div class="settings">
+        <h2>Thiết lập</h2>
+        <label for="limit">Giới hạn thời gian (giây)</label>
+        <input type="number" id="limit" min="1" max="120" value="5" required>
+        <div class="line"><span>Thuật toán</span><strong id="method">—</strong></div>
+        <button id="run"><span data-icon="play"></span><span id="runText">Chạy xếp rập</span></button>
+      </div>
+    </aside>
+    <section class="results">
+      <div class="metrics">
+        <div><span><i data-icon="layers"></i>Bộ hoàn chỉnh</span><b id="sets">—</b></div>
+        <div><span><i data-icon="pie"></i>Sử dụng vải</span><b id="usage">—</b></div>
+        <div><span><i data-icon="square"></i>Vải thừa</span><b id="waste">—</b></div>
+        <div><span><i data-icon="clock"></i>Thời gian chạy</span><b id="elapsed">—</b></div>
+      </div>
+      <div class="panel layout">
+        <div class="toolbar">
+          <h2>Bản xếp rập</h2><span id="status" role="status">Đang tải</span>
+          <div class="zoom">
+            <button id="minus" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+            <button id="reset" title="Vừa khung">100%</button>
+            <button id="plus" title="Phóng to" aria-label="Phóng to">+</button>
+          </div>
+        </div>
+        <div id="stage">
+          <div id="viewport"></div>
+          <div id="message" role="alert"></div>
+          <div id="tip" hidden></div>
+        </div>
+        <div id="legend" aria-label="Chú giải theo bộ"></div>
+        <div class="foot"><span id="count"></span><span>Đơn vị · mm</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

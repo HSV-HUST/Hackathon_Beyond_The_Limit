@@ -152,6 +152,14 @@ python -m unittest discover -s tests -v
 python -m benchmark.run_benchmark data/ITHackathon --limit 10
 ```
 
+### Web UI Demo (Issue #6)
+
+Từ thư mục gốc, sau khi cài các thư viện ở mục 6.1, chạy `python -m ui.server` và mở http://127.0.0.1:8765. Trên Windows có thể mở `Mo-demo.bat` để tạo môi trường và chạy demo.
+
+Web gọi `src.solver.solve` của phiên bản đang chạy. Nếu hàm trả về danh sách rỗng và còn thời gian, web dùng `NfpSheet` ở góc 0° trong thời gian còn lại. Nhãn **NFP (demo)** cho biết kết quả này chỉ dùng để minh họa. Không dùng kết quả dự phòng để so sánh BLF trong benchmark.
+
+Trang tự chạy bộ mẫu minh họa trong `ui/sample.json`. Để thử dữ liệu BTC, chọn hoặc kéo một tệp từ `data/ITHackathon/train`, đặt giới hạn 1–120 giây và chọn **Chạy xếp rập**. Thời gian hiển thị là thời gian solver. Chọn màu của từng bộ để xem riêng, nhấn lại để xem tất cả. **Tải SVG** xuất toàn bộ sơ đồ. Nhấn Ctrl+C trong cửa sổ lệnh để dừng máy chủ.
+
 ### 6.4. Quy định Git: Tạo nhánh, Pull, Push & Duyệt Merge
 
 > **Nguyên tắc cốt lõi:** Nhánh `main` được bảo vệ (**Branch Protection**). **Cấm push trực tiếp lên `main`**. Mọi thay đổi đều phải tạo **Pull Request (PR)** và **chỉ Team Lead – Nam Hải (`@NAMHAIIT2HUST`)** có quyền duyệt (Approve) và Merge vào `main`.
