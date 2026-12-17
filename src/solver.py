@@ -15,8 +15,10 @@ from .geometry_utils import (
 )
 from .io_parser import Placement, ProblemInstance
 
+_MAX_CACHE_POSITIONS = 500_000
 
-def _find_position(index, boxes, rotations, hx, hy, deadline):
+
+def _find_position(index, boxes, rotations, hx, hy, deadline, exhausted, cache_limit):
     xs, ys = {0.0}, {0.0}
     for _, _, x1, y1 in boxes:
         if time.monotonic() >= deadline:
@@ -28,11 +30,17 @@ def _find_position(index, boxes, rotations, hx, hy, deadline):
     xs, ys = sorted(xs), sorted(ys)
     for x in xs:
         for y in ys:
+            if time.monotonic() >= deadline:
+                return None
+            if (x, y) in exhausted:
+                continue
             for rot in rotations:
                 if time.monotonic() >= deadline:
                     return None
                 if index.can_place(rot, x, y):
                     return rot, x, y
+            if len(exhausted) < cache_limit:
+                exhausted.add((x, y))
     return None
 
 
@@ -76,14 +84,17 @@ def _solve(
         return []
 
     index = SheetCollisionIndex(instance.length, instance.width)
+    # Placements only grow during search; pop occurs immediately before return.
+    exhausted_by_spec = [set() for _ in prepared]
+    cache_limit = _MAX_CACHE_POSITIONS // len(prepared)
     output: List[Placement] = []
     boxes = []
     set_id = 1
     while True:
         mark = len(output)
-        for quantity, rotations, hx, hy in prepared:
+        for (quantity, rotations, hx, hy), exhausted in zip(prepared, exhausted_by_spec):
             for _ in range(quantity):
-                position = _find_position(index, boxes, rotations, hx, hy, deadline)
+                position = _find_position(index, boxes, rotations, hx, hy, deadline, exhausted, cache_limit)
                 if position is None:
                     break
                 rot, x, y = position
