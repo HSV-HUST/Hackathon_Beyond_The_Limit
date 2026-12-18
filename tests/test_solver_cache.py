@@ -7,7 +7,7 @@ from unittest.mock import patch
 from src.checker import check_solution
 from src.geometry_utils import SheetCollisionIndex
 from src.io_parser import PieceSpec, ProblemInstance
-from src.solver import solve
+from src.solver import solve_blf as solve
 
 
 class TestSolverCache(unittest.TestCase):
