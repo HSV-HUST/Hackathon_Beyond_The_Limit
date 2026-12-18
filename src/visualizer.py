@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .checker import MIN_GAP_MM, check_solution, load_placements
+from .checker import CheckResult, MIN_GAP_MM, check_solution, load_placements
 from .io_parser import Placement, ProblemInstance, load_instance
 
 COLORS = ("#078477", "#4062ba", "#d78921", "#8856b7", "#259bc1", "#648934",
@@ -26,13 +26,15 @@ def _set_color(index: int) -> str:
     return "#" + "".join(f"{round(channel * 255):02x}" for channel in rgb)
 
 
-def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
+def render_svg(instance: ProblemInstance, placements: list[Placement],
+               *, result: CheckResult | None = None) -> str:
     """Draw submitted coordinates, using the checker's exact gap decisions."""
     length, width = instance.length, instance.width
     if min(length, width) <= 0:
         raise ValueError("Sheet dimensions must be positive")
     specs = {piece.piece_id: piece for piece in instance.pieces}
-    result = check_solution(instance, placements)
+    if result is None:
+        result = check_solution(instance, placements)
     flagged = {index for pair in result.gap_pairs for index in pair}
     sets = sorted({p.set_id for p in placements})
     colors = {sid: _set_color(i) for i, sid in enumerate(sets)}
@@ -49,8 +51,10 @@ def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
     ET.SubElement(root, "title").text = f"Sơ đồ cắt vải {length} × {width} mm"
     ET.SubElement(root, "rect", width="1440", height=str(height), fill="#f3f6fa")
 
-    def label(x, y, value, size=15, color=INK, anchor="start", weight="normal"):
+    def label(x, y, value, size=15, color=INK, anchor="start", weight="normal", role=None):
         attrs = {"font-size": str(size), "text-anchor": anchor, "font-weight": weight}
+        if role:
+            attrs["data-role"] = role
         ET.SubElement(root, "text", attrs, x=str(x), y=str(y), fill=color).text = str(value)
 
     label(60, 49, "Sơ đồ cắt vải", 28, weight="bold")
@@ -66,7 +70,16 @@ def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
             status += f"   ·   {len(result.gap_pairs)} cặp có khe < {MIN_GAP_MM:g} mm"
     label(1380, 48, status, 19, "#076659" if result.valid else ALERT, "end", "bold")
 
-    sheet = ET.SubElement(root, "g", transform=f"translate({left} {top}) scale({scale})")
+    sheet_viewbox = f"{left - 64} {top - 34} {w + 108} {h + 84}"
+    sheet = ET.SubElement(
+        root,
+        "g",
+        {
+            "transform": f"translate({left} {top}) scale({scale})",
+            "data-role": "sheet",
+            "data-sheet-viewbox": sheet_viewbox,
+        },
+    )
     bounds = dict(x="0", y="0", width=str(length), height=str(width))
     ET.SubElement(sheet, "rect", **bounds, fill="white")
     for index, pl in enumerate(placements):
@@ -101,11 +114,11 @@ def render_svg(instance: ProblemInstance, placements: list[Placement]) -> str:
     intervals = 6 if w >= 600 else 1
     for i in range(intervals + 1):
         fraction = i / intervals
-        label(left + fraction * w, bottom + 25, f"{length * fraction:g}", anchor="middle")
-    label(left - 10, top + 5, width, anchor="end")
-    label(left - 10, bottom, 0, anchor="end")
-    label(left, top - 13, "Y ↑", 14)
-    label(left + w, bottom + 49, "X →", 14, anchor="end")
+        label(left + fraction * w, bottom + 25, f"{length * fraction:g}", anchor="middle", role="axis")
+    label(left - 10, top + 5, width, anchor="end", role="axis")
+    label(left - 10, bottom, 0, anchor="end", role="axis")
+    label(left, top - 13, "Y ↑", 14, role="axis")
+    label(left + w, bottom + 49, "X →", 14, anchor="end", role="axis")
     for i, sid in enumerate(sets):
         x, y = 60 + 120 * (i % 11), bottom + 67 + 34 * (i // 11)
         ET.SubElement(root, "rect", x=str(x), y=str(y - 13), width="16", height="16",
