@@ -64,7 +64,30 @@ def solve_blf(
 
 
 def solve(instance: ProblemInstance, time_limit_sec: float = 100.0) -> List[Placement]:
-    return solve_blf(instance, time_limit_sec, ordering="area", angle_step=30)
+    """Main competition solver entrypoint (MVP v2: AI-guided Interleaved NFP + SA)."""
+    from .solver_v2 import solve_v2
+
+    return solve_v2(instance, time_limit_sec=time_limit_sec)
+
+
+def solve_v2(
+    instance: ProblemInstance,
+    time_limit_sec: float = 100.0,
+    *,
+    seed: int = 42,
+    max_angles_per_piece: int = 2,
+    enable_interleaving: bool = True,
+) -> List[Placement]:
+    """MVP v2 solver: AI geometric scoring + Interleaved Multi-Set NFP + Simulated Annealing."""
+    from .solver_v2 import solve_v2 as _solve_v2
+
+    return _solve_v2(
+        instance,
+        time_limit_sec=time_limit_sec,
+        seed=seed,
+        max_angles_per_piece=max_angles_per_piece,
+        enable_interleaving=enable_interleaving,
+    )
 
 
 def _solve(
