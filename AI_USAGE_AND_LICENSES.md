@@ -5,10 +5,11 @@ Theo **Điều 10** và **Điều 22** Thể lệ cuộc thi *IT Hackathon 2026*
 ## 1. Công cụ AI đã sử dụng
 | Thời gian | Công cụ AI | Phạm vi sử dụng | Mục đích | Ghi chú kiểm tra |
 | :--- | :--- | :--- | :--- | :--- |
-| 13/12/2026 | *(Điền tên công cụ nếu dùng)* | Khung dự án / Gợi ý thuật toán | Hỗ trợ khởi tạo cấu trúc code & kiểm thử | Nhóm tự kiểm tra và chịu trách nhiệm toàn bộ mã nguồn |
+| 13–14/12/2026 | Google Antigravity (Gemini / Claude) | Khung dự án, Issue #1 (Checker), Issue #2 (Lõi NFP/IFP), `geometry_utils.py`, PR reviews | Hỗ trợ khởi tạo cấu trúc code, thuật toán hình học, kiểm thử tự động và rà soát PR | Nhóm tự kiểm tra, chạy toàn bộ unit test & benchmark và chịu trách nhiệm toàn bộ mã nguồn |
 | 14–15/12/2026 | OpenAI Codex | Issue #5 – EDA và chia tập benchmark | Hỗ trợ viết script, chạy thống kê, lập danh sách Dev/Val/Full và soạn báo cáo | Đã chạy trên đủ 1.000 file BTC và đối chiếu danh sách đầu ra |
 | 17/12/2026 | OpenAI Codex | Issue #6 – Xuất SVG | Vẽ sơ đồ theo bộ và đánh dấu vi phạm khe cắt | Kiểm tra trục Y, ngưỡng 1 mm và các mảnh trùng mã |
 | 17/12/2026 | OpenAI Codex | Issue #6 – Web UI Demo | Tích hợp solver và NFP dự phòng, kiểm tra JSON, hiển thị chỉ số và xuất SVG | Chạy thử trên Chromium với dữ liệu mẫu và set_000587.json |
+| 17–18/12/2026 | OpenAI Codex & Google Antigravity | Issue #3 – MVP v1 BLF (`src/solver.py`) | Hỗ trợ cài đặt BLF, tối ưu cắt tỉa biên, bổ sung unit tests và kiểm thử trên tập Dev | Đã chạy pass 71/71 unit tests và 15/15 file Dev hợp lệ 100% qua checker |
 
 ## 2. Thư viện mã nguồn mở & Tài nguyên bên thứ ba
 | Tên thư viện / Tài nguyên | Giấy phép (License) | Mục đích sử dụng |

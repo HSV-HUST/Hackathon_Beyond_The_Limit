@@ -5,13 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.checker import evaluate_empty_or_basic, set_total_area
+from src.checker import check_solution, load_placements, set_total_area
 from src.io_parser import Placement, dump_placements, load_instance
 from src.solver import solve
 
 
 class TestSmoke(unittest.TestCase):
-    def test_example_io_and_empty_solve(self) -> None:
+    def test_example_io_and_solve(self) -> None:
         sample = {
             "L": 6000,
             "W": 1500,
@@ -31,14 +31,21 @@ class TestSmoke(unittest.TestCase):
             self.assertEqual(len(instance.pieces), 2)
             self.assertGreater(set_total_area(instance), 0.0)
 
-            placements = solve(instance)
+            placements = solve(instance, time_limit_sec=0.5)
             dump_placements(placements, out_path)
-            loaded_out = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(loaded_out, {"placements": []})
+            res = check_solution(instance, load_placements(out_path))
+            self.assertTrue(res.valid, res.errors)
+            self.assertGreaterEqual(res.num_sets, 1)
 
-            res = evaluate_empty_or_basic(instance, placements)
-            self.assertTrue(res.valid)
-            self.assertEqual(res.num_sets, 0)
+    def test_oversized_piece_returns_empty(self) -> None:
+        sample = {"L": 50, "W": 50, "pieces": [{"id": "C1", "quantity": 1, "radius": 30}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "input.json"
+            path.write_text(json.dumps(sample), encoding="utf-8")
+            instance = load_instance(path)
+            placements = solve(instance, time_limit_sec=0.5)
+            self.assertEqual(placements, [])
+            self.assertTrue(check_solution(instance, placements).valid)
 
     def test_dump_placement_format(self) -> None:
         placements = [

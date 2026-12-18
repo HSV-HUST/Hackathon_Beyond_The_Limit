@@ -33,8 +33,15 @@ def rotate_vertices(vertices: Sequence[Point], angle_deg: float) -> List[Point]:
 
     Preserves vertex count and CCW ordering (never reflects/flips).
     """
-    if angle_deg % 360.0 == 0.0:
-        return [(float(x), float(y)) for x, y in vertices]
+    if angle_deg % 90.0 == 0.0:
+        quarter = int(angle_deg / 90.0) % 4
+        if quarter == 0:
+            return [(float(x), float(y)) for x, y in vertices]
+        if quarter == 1:
+            return [(-float(y), float(x)) for x, y in vertices]
+        if quarter == 2:
+            return [(-float(x), -float(y)) for x, y in vertices]
+        return [(float(y), -float(x)) for x, y in vertices]
     rad = math.radians(angle_deg)
     cos_t = math.cos(rad)
     sin_t = math.sin(rad)
