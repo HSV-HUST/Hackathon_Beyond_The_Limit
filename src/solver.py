@@ -18,13 +18,21 @@ from .io_parser import Placement, ProblemInstance
 _MAX_CACHE_POSITIONS = 500_000
 
 
-def _find_position(index, boxes, rotations, hx, hy, deadline, exhausted, cache_limit):
+def _find_position(
+    index, boxes, rotations, hx, hy, max_x, max_y, deadline, exhausted, cache_limit
+):
+    if max_x < 0.0 or max_y < 0.0:
+        return None
     xs, ys = {0.0}, {0.0}
     for _, _, x1, y1 in boxes:
         if time.monotonic() >= deadline:
             return None
-        xs.add(x1 + hx + 0.001)
-        ys.add(y1 + hy + 0.001)
+        cx = x1 + hx + 0.001
+        cy = y1 + hy + 0.001
+        if cx <= max_x:
+            xs.add(cx)
+        if cy <= max_y:
+            ys.add(cy)
     if time.monotonic() >= deadline:
         return None
     xs, ys = sorted(xs), sorted(ys)
@@ -67,7 +75,9 @@ def _solve(
     angle_step: int,
 ) -> List[Placement]:
     start = time.monotonic()
-    deadline = start + max(0.0, min(max(0.0, time_limit_sec), 120.0) - 0.1)
+    clamped_limit = min(max(0.0, time_limit_sec), 120.0)
+    safety_margin = min(0.25, clamped_limit * 0.2)
+    deadline = start + max(0.0, clamped_limit - safety_margin)
     measures = {"area": piece_area, "perimeter": piece_perimeter, "concavity": piece_concavity_ratio}
     if ordering not in measures or angle_step not in (15, 30):
         raise ValueError("Unsupported ordering or angle step")
@@ -90,8 +100,10 @@ def _solve(
             rotations.append(prepare_rotated_piece(spec, angle))
         hx = max(-rot.buf_bbox_at_origin[0] for rot in rotations)
         hy = max(-rot.buf_bbox_at_origin[1] for rot in rotations)
-        prepared.append((spec.quantity, rotations, hx, hy))
-    if not any(quantity > 0 for quantity, _, _, _ in prepared):
+        max_x = instance.length - min(rot.width for rot in rotations)
+        max_y = instance.width - min(rot.height for rot in rotations)
+        prepared.append((spec.quantity, rotations, hx, hy, max_x, max_y))
+    if not any(quantity > 0 for quantity, *_ in prepared):
         return []
 
     index = SheetCollisionIndex(instance.length, instance.width)
@@ -103,9 +115,13 @@ def _solve(
     set_id = 1
     while True:
         mark = len(output)
-        for (quantity, rotations, hx, hy), exhausted in zip(prepared, exhausted_by_spec):
+        for (quantity, rotations, hx, hy, max_x, max_y), exhausted in zip(
+            prepared, exhausted_by_spec
+        ):
             for _ in range(quantity):
-                position = _find_position(index, boxes, rotations, hx, hy, deadline, exhausted, cache_limit)
+                position = _find_position(
+                    index, boxes, rotations, hx, hy, max_x, max_y, deadline, exhausted, cache_limit
+                )
                 if position is None:
                     break
                 rot, x, y = position

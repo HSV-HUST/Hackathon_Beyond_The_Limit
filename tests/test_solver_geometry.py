@@ -8,7 +8,7 @@ from pathlib import Path
 from src.checker import check_solution, load_placements
 from src.geometry_utils import rotate_vertices
 from src.io_parser import PieceSpec, Placement, ProblemInstance, dump_placements
-from src.solver import solve
+from src.solver import solve, solve_blf
 
 
 class TestSolverGeometry(unittest.TestCase):
@@ -62,3 +62,34 @@ class TestSolverGeometry(unittest.TestCase):
             with self.subTest(x=x):
                 second = Placement(1, "S", vertices=[(a + x, b) for a, b in square])
                 self.assertEqual(check_solution(instance, [first, second]).valid, valid)
+
+    def test_solve_blf_orderings_angle_steps_and_validation(self):
+        instance = ProblemInstance(400, 250, [
+            PieceSpec("L1", 1, vertices=[(0, 0), (80, 0), (80, 20), (20, 20), (20, 60), (0, 60)]),
+            PieceSpec("R1", 1, vertices=[(0, 0), (40, 0), (40, 30), (0, 30)]),
+            PieceSpec("C1", 1, radius=15),
+        ])
+        for ordering in ("area", "perimeter", "concavity"):
+            for step in (15, 30):
+                with self.subTest(ordering=ordering, angle_step=step):
+                    placements = solve_blf(
+                        instance, time_limit_sec=1.0, ordering=ordering, angle_step=step
+                    )
+                    res = check_solution(instance, placements)
+                    self.assertTrue(res.valid, res.errors)
+                    self.assertGreaterEqual(res.num_sets, 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "blf_solution.json"
+            placements = solve_blf(instance, time_limit_sec=1.0, ordering="concavity", angle_step=15)
+            dump_placements(placements, path)
+            res = check_solution(instance, load_placements(path))
+            self.assertTrue(res.valid, res.errors)
+            self.assertGreaterEqual(res.num_sets, 1)
+
+        with self.assertRaises(ValueError):
+            solve_blf(instance, ordering="invalid")
+        with self.assertRaises(ValueError):
+            solve_blf(instance, angle_step=45)
+        with self.assertRaises(ValueError):
+            solve_blf(instance, angle_step=0)
