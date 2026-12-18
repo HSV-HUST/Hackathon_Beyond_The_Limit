@@ -644,10 +644,15 @@ class NfpSheet:
                 continue
             active_nfps.append(affinity.translate(nfp_0, xoff=item.dx, yoff=item.dy))
 
+        if deadline is not None and time.perf_counter() >= deadline:
+            return None
+
         if not active_nfps:
             feasible: BaseGeometry = ifp
         else:
             forbidden = active_nfps[0] if len(active_nfps) == 1 else unary_union(active_nfps)
+            if deadline is not None and time.perf_counter() >= deadline:
+                return None
             feasible = ifp.difference(forbidden)
 
         if feasible.is_empty:

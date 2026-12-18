@@ -103,8 +103,9 @@ def run_layout(data, limit):
     start = time.perf_counter()
     placements = solve(instance, time_limit_sec=limit)
     method = "src.solver"
-    if not placements and time.perf_counter() < start + limit:
-        preview = preview_nfp(instance, start + limit)
+    preview_deadline = start + max(0.1, limit - min(0.6, limit * 0.25))
+    if not placements and time.perf_counter() < preview_deadline:
+        preview = preview_nfp(instance, preview_deadline)
         if preview:
             method = "NFP (demo)"
             placements = preview

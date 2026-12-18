@@ -2,6 +2,7 @@
 import json
 import unittest
 from http.client import HTTPConnection
+from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -10,6 +11,7 @@ from src.io_parser import Placement
 from ui import server
 
 DATA = {"L": 100, "W": 80, "pieces": [{"id": "C", "quantity": 1, "radius": 10}]}
+DATASET_587 = Path("data/ITHackathon/train/set_000587.json")
 
 
 class WebDemoTests(unittest.TestCase):
@@ -71,6 +73,31 @@ class WebDemoTests(unittest.TestCase):
         self.assertEqual(result["waste"], 8000.0)
         self.assertEqual(result["usage"], 0.0)
         self.assertIn("Vượt quá thời gian", result["errors"][0])
+
+    @patch.object(server, "solve", return_value=[])
+    def test_preview_deadline_leaves_safety_margin_before_limit(self, _solve):
+        captured = {}
+
+        def fake_preview(_instance, deadline):
+            captured["deadline"] = deadline
+            return [Placement(1, "C", center=(20, 30))]
+
+        with patch.object(server, "preview_nfp", side_effect=fake_preview), patch.object(
+            server.time, "perf_counter", side_effect=[100.0, 100.0, 104.5]
+        ):
+            result = server.run_layout(DATA, 5)
+
+        self.assertLessEqual(captured["deadline"], 104.5)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["sets"], 1)
+
+    @unittest.skipUnless(DATASET_587.exists(), "dataset not cloned")
+    def test_real_set_000587_default_5s_limit_succeeds(self):
+        data_587 = json.loads(DATASET_587.read_text(encoding="utf-8"))
+        result = server.run_layout(data_587, 5)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertGreater(result["sets"], 0)
+        self.assertLessEqual(result["elapsed"], 5.0)
 
     def test_invalid_input_and_ccw_enforcement(self):
         cw_square = {"L": 100, "W": 80, "pieces": [
