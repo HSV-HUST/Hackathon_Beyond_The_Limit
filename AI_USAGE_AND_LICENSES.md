@@ -11,6 +11,7 @@ Theo **Điều 10** và **Điều 22** Thể lệ cuộc thi *IT Hackathon 2026*
 | 17/12/2026 | OpenAI Codex | Issue #6 – Web UI Demo | Tích hợp solver và NFP dự phòng, kiểm tra JSON, hiển thị chỉ số và xuất SVG | Chạy thử trên Chromium với dữ liệu mẫu và set_000587.json |
 | 17–18/12/2026 | OpenAI Codex & Google Antigravity | Issue #3 – MVP v1 BLF (`src/solver.py`) | Hỗ trợ cài đặt BLF, tối ưu cắt tỉa biên, bổ sung unit tests và kiểm thử trên tập Dev | Đã chạy pass 71/71 unit tests và 15/15 file Dev hợp lệ 100% qua checker |
 | 18/12/2026 | Google Antigravity | Issue #4 – MVP v2 (`src/ai_scorer.py`, `src/solver_v2.py`, `docs/ai-agent-architecture.md`) | Hỗ trợ thiết kế bộ chấm đặc trưng hình học NumPy, xếp xen kẽ đa bộ NFP + Simulated Annealing, kiểm thử và soạn kiến trúc AI/Agent cho Mẫu S1 | Đã chạy pass toàn bộ unit tests và benchmark đối chiếu v1 vs v2 với 0% vi phạm qua checker |
+| 18/12/2026 | Google Antigravity | Issue #7 – Benchmark v1 vs v2 & tài sản Mục B3 (`benchmark/run_benchmark.py`, `benchmark/export_b3_assets.py`, `docs/benchmark-b3.md`) | Hỗ trợ nâng cấp xuất CSV/SVG, viết script vẽ biểu đồ SVG so sánh và tổng hợp số liệu thực nghiệm | Đã chạy thực tế trên 100 file Val (5s) + 15 file Dev (15s) đạt 100% hợp lệ và pass toàn bộ 80/80 unit tests |
 
 ## 2. Thư viện mã nguồn mở & Tài nguyên bên thứ ba
 | Tên thư viện / Tài nguyên | Giấy phép (License) | Mục đích sử dụng |
