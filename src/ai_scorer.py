@@ -184,11 +184,8 @@ def select_candidate_angles(
     - Only angles fitting inside `[0, sheet_length] x [0, sheet_width]` are kept.
     - When `max_angles >= 2`, the top angle's 180-deg opposite is included for head-to-toe nesting.
     """
-    if spec.is_circle or not spec.vertices or max_angles <= 1:
-        if spec.is_circle:
-            return [0.0]
-        if not spec.vertices:
-            return [0.0]
+    if spec.is_circle or not spec.vertices:
+        return [0.0]
 
     assert spec.vertices is not None
     pool: List[float] = [0.0, 180.0, 90.0, 270.0]

@@ -114,7 +114,7 @@ def _evaluate_strip_block(
         return None
     max_x = sheet.current_max_x
     mean_x = sum(
-        (p.center[0] if p.center is not None else p.vertices[0][0])  # type: ignore[index]
+        (p.center[0] if p.center is not None else min(v[0] for v in p.vertices))  # type: ignore[union-attr]
         for p in pls
     ) / max(1, len(pls))
     return (max_x, mean_x, pls)
@@ -353,7 +353,8 @@ def solve_v2(
     best_block_energy = current_energy
     best_block_cfg = current_cfg
     temperature = max(15.0, 0.05 * current_block[0])
-    sa_end = start + (deadline - start) * 0.78
+    rem_sa = deadline - time.perf_counter()
+    sa_end = deadline - min(3.0, max(0.5, rem_sa * 0.25))
     full_eval_budget = 6
 
     while time.perf_counter() < sa_end and best_n < n_max:
