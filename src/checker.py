@@ -29,12 +29,15 @@ class CheckResult:
     waste_area: float
     utilization: float
     errors: List[str] = field(default_factory=list)
+    # Zero-based indices into the original placements, including repeated piece IDs.
+    gap_pairs: List[Tuple[int, int]] = field(default_factory=list)
 
 
 @dataclass
 class _FittedShape:
     """Internal representation of a validated/fitted piece for bounds & gap checks."""
 
+    placement_index: int
     set_id: int
     piece_id: str
     is_circle: bool
@@ -160,20 +163,20 @@ def check_solution(
     spec_map: Dict[str, PieceSpec] = {p.piece_id: p for p in instance.pieces}
     expected_counts: Dict[str, int] = {p.piece_id: p.quantity for p in instance.pieces}
 
-    by_set: Dict[int, List[Placement]] = defaultdict(list)
+    by_set: Dict[int, List[Tuple[int, Placement]]] = defaultdict(list)
     for idx, pl in enumerate(placements):
         if pl.piece_id not in spec_map:
             errors.append(
                 f"Placement #{idx}: unknown piece_id '{pl.piece_id}' in set {pl.set_id}."
             )
-        by_set[pl.set_id].append(pl)
+        by_set[pl.set_id].append((idx, pl))
 
     invalid_sets: Set[int] = set()
     fitted_shapes: List[_FittedShape] = []
 
     for set_id, set_placements in sorted(by_set.items()):
         counts: Dict[str, int] = defaultdict(int)
-        for pl in set_placements:
+        for _, pl in set_placements:
             counts[pl.piece_id] += 1
 
         # Verify every piece type has exact required quantity
@@ -189,7 +192,7 @@ def check_solution(
             if pid not in expected_counts:
                 invalid_sets.add(set_id)
 
-        for pl in set_placements:
+        for idx, pl in set_placements:
             spec = spec_map.get(pl.piece_id)
             if spec is None:
                 invalid_sets.add(set_id)
@@ -224,6 +227,7 @@ def check_solution(
                     )
                 fitted_shapes.append(
                     _FittedShape(
+                        placement_index=idx,
                         set_id=set_id,
                         piece_id=pl.piece_id,
                         is_circle=True,
@@ -289,6 +293,7 @@ def check_solution(
                 ys = [v[1] for v in fitted_verts]
                 fitted_shapes.append(
                     _FittedShape(
+                        placement_index=idx,
                         set_id=set_id,
                         piece_id=pl.piece_id,
                         is_circle=False,
@@ -299,6 +304,7 @@ def check_solution(
                 )
 
     # Pairwise gap check (>= MIN_GAP_MM - EPSILON) with AABB pruning
+    gap_pairs = []
     gap_threshold = MIN_GAP_MM - EPSILON
     n_shapes = len(fitted_shapes)
     for i in range(n_shapes):
@@ -317,6 +323,7 @@ def check_solution(
 
             dist = _pairwise_distance(a, b)
             if dist < gap_threshold:
+                gap_pairs.append((a.placement_index, b.placement_index))
                 invalid_sets.add(a.set_id)
                 invalid_sets.add(b.set_id)
                 errors.append(
@@ -335,6 +342,7 @@ def check_solution(
         waste_area=waste,
         utilization=util,
         errors=errors,
+        gap_pairs=gap_pairs,
     )
 
 
