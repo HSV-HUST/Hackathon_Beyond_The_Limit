@@ -44,8 +44,19 @@ def _find_position(index, boxes, rotations, hx, hy, deadline, exhausted, cache_l
     return None
 
 
+def solve_blf(
+    instance: ProblemInstance,
+    time_limit_sec: float = 100.0,
+    *,
+    ordering: str = "area",
+    angle_step: int = 30,
+) -> List[Placement]:
+    """MVP v1 baseline: Bottom-Left Fill with discrete rotations and ordering heuristics."""
+    return _solve(instance, time_limit_sec, ordering=ordering, angle_step=angle_step)
+
+
 def solve(instance: ProblemInstance, time_limit_sec: float = 100.0) -> List[Placement]:
-    return _solve(instance, time_limit_sec, ordering="area", angle_step=30)
+    return solve_blf(instance, time_limit_sec, ordering="area", angle_step=30)
 
 
 def _solve(

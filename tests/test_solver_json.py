@@ -31,6 +31,5 @@ class TestSolverJSON(unittest.TestCase):
                 with self.subTest(name=name):
                     dump_placements(broken, path)
                     result = check_solution(instance, load_placements(path))
-                    print(name, result.errors)
                     self.assertFalse(result.valid)
                     self.assertTrue(result.errors)
