@@ -98,22 +98,16 @@ $('reset').onclick = () => setZoom(1);
 new ResizeObserver(() => setZoom(zoom)).observe($('viewport'));
 
 function drawLayout() {
-  // Reuse the renderer's sheet and axis labels, keeping controls outside the drawing.
+  // Reuse the renderer's sheet and axis labels via explicit data-role hooks.
   const svg = new DOMParser().parseFromString(result.svg, 'image/svg+xml').documentElement;
-  const sheet = svg.querySelector('g');
-  const frame = sheet.querySelector('rect');
-  const transform = sheet.transform.baseVal;
-  const offset = transform.getItem(0).matrix;
-  const scale = transform.getItem(1).matrix.a;
-  const w = Number(frame.getAttribute('width')) * scale;
-  const h = Number(frame.getAttribute('height')) * scale;
+  const sheet = svg.querySelector('[data-role="sheet"]') || svg.querySelector('g');
+  const sheetViewBox = sheet?.getAttribute('data-sheet-viewbox');
   for (const child of [...svg.children]) {
     if (child === sheet || child.localName === 'title') continue;
-    const y = Number(child.getAttribute('y'));
-    if (child.localName !== 'text' || y < offset.f - 18 || y > offset.f + h + 50) child.remove();
-    else child.setAttribute('fill','#536864');
+    if (child.getAttribute('data-role') === 'axis') child.setAttribute('fill', '#536864');
+    else child.remove();
   }
-  svg.setAttribute('viewBox', [offset.e - 64,offset.f - 34,w + 108,h + 84].join(' '));
+  if (sheetViewBox) svg.setAttribute('viewBox', sheetViewBox);
   $('viewport').replaceChildren(document.importNode(svg, true));
   const shapes = $('viewport').querySelectorAll('[data-set]');
   const groups = new Map();
@@ -180,11 +174,16 @@ async function run() {
   try {
     const response = await fetch('/solve', {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({data,limit:$('limit').valueAsNumber})});
-    const payload = await response.json();
-    if (!response.ok) throw Error(payload.error);
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      throw Error(`Phản hồi máy chủ không hợp lệ (HTTP ${response.status}).`);
+    }
+    if (!response.ok) throw Error(payload?.error || `Lỗi máy chủ (HTTP ${response.status}).`);
     display(payload);
   } catch (error) {
-    showError(error instanceof TypeError ? Error('Không thể hiển thị kết quả. Kiểm tra máy chủ cục bộ.') : error);
+    showError(error instanceof TypeError ? Error('Không thể kết nối máy chủ cục bộ.') : error);
   } finally {
     clearInterval(timer);
     busyState(false);

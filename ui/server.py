@@ -2,19 +2,21 @@
 import argparse
 import json
 import math
+import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from shapely.geometry import Polygon
 
-from src.checker import check_solution
+from src.checker import CheckResult, check_solution
 from src.geometry_utils import build_placement
-from src.nfp import NfpSheet
 from src.io_parser import load_instance
+from src.nfp import NfpSheet
 from src.solver import solve
 from src.visualizer import render_svg
 
@@ -22,6 +24,7 @@ ROOT = Path(__file__).parent
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css"), "/sample.json": ("sample.json", "application/json")}
 SOLVER_LOCK = threading.Lock()
+MAX_REQUEST_BYTES = 2_097_152
 
 
 def validate(data):
@@ -58,8 +61,13 @@ def validate(data):
                 type(n) in (int, float) and abs(n) <= 10**9 and math.isfinite(n) for n in point
             ):
                 raise ValueError(f"Tọa độ mảnh thứ {i} không hợp lệ.")
-        if not Polygon(points).is_valid:
+        poly = Polygon(points)
+        if not poly.is_valid or poly.area <= 0:
             raise ValueError(f"Đa giác thứ {i} bị suy biến hoặc tự cắt.")
+        if not poly.exterior.is_ccw:
+            raise ValueError(
+                f"Đa giác thứ {i} phải liệt kê các đỉnh theo thứ tự ngược chiều kim đồng hồ (CCW)."
+            )
 
 
 def preview_nfp(instance, deadline):
@@ -90,14 +98,36 @@ def run_layout(data, limit):
         path = Path(directory) / "input.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         instance = load_instance(path)
+
+    sheet_area = float(instance.length * instance.width)
     start = time.perf_counter()
     placements = solve(instance, time_limit_sec=limit)
     method = "src.solver"
     if not placements and time.perf_counter() < start + limit:
-        method = "NFP (demo)"
-        placements = preview_nfp(instance, start + limit)
+        preview = preview_nfp(instance, start + limit)
+        if preview:
+            method = "NFP (demo)"
+            placements = preview
     elapsed = time.perf_counter() - start
-    result = check_solution(instance, placements)
+    timed_out = elapsed > limit
+    raw_result = check_solution(instance, placements)
+
+    # Apply official penalty rule: invalid or timed-out runs receive WA = L * W (n = 0).
+    if timed_out or not raw_result.valid:
+        errors = list(raw_result.errors)
+        if timed_out:
+            errors.insert(0, f"Vượt quá thời gian cho phép ({elapsed:.2f}s > {limit}s).")
+        result = CheckResult(
+            valid=False,
+            num_sets=0,
+            waste_area=sheet_area,
+            utilization=0.0,
+            errors=errors,
+            gap_pairs=raw_result.gap_pairs,
+        )
+    else:
+        result = raw_result
+
     return dict(method=method, svg=render_svg(instance, placements, result=result),
                 sets=result.num_sets, waste=result.waste_area, usage=result.utilization,
                 elapsed=elapsed, valid=result.valid, errors=result.errors[:3],
@@ -117,20 +147,29 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        asset = ASSETS.get(self.path)
+        path = urlsplit(self.path).path
+        asset = ASSETS.get(path)
         if not asset:
             return self.send_error(404)
         filename, mime = asset
         self.send_body(200, (ROOT / filename).read_bytes(), mime)
 
     def do_POST(self):
-        if self.path != "/solve" or self.headers.get_content_type() != "application/json":
-            return self.send_error(400)
+        path = urlsplit(self.path).path
+        if path != "/solve":
+            return self.send_body(404, {"error": "Đường dẫn không tồn tại."})
+        if self.headers.get_content_type() != "application/json":
+            return self.send_body(400, {"error": "Yêu cầu phải có Content-Type: application/json."})
         if not SOLVER_LOCK.acquire(blocking=False):
             return self.send_body(409, {"error": "Solver đang chạy. Hãy thử lại sau."})
         try:
-            size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 2_097_152:
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self.send_body(400, {"error": "Content-Length không hợp lệ."})
+            if size <= 0:
+                return self.send_body(400, {"error": "Nội dung yêu cầu trống."})
+            if size > MAX_REQUEST_BYTES:
                 return self.send_body(413, {"error": "Dữ liệu vượt giới hạn 2 MB."})
             request = json.loads(self.rfile.read(size))
             if not isinstance(request, dict):
@@ -153,7 +192,17 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true", help="Open the demo in a browser")
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as exc:
+        print(
+            f"Khong the mo cong {args.port} ({exc}). "
+            f"Co the cong dang duoc su dung; hay dong phien demo cu hoac dung --port.",
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(2)
+    with server:
         print(f"Mở http://127.0.0.1:{args.port}", flush=True)
         if args.open:
             webbrowser.open(f"http://127.0.0.1:{args.port}")
