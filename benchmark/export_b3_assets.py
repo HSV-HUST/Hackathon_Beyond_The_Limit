@@ -211,7 +211,7 @@ def render_band_comparison_svg(
         60,
         height - 24,
         f"Tổng hợp ({n_total} file): Dùng vải TB {overall_u1:.2f}% → {overall_u2:.2f}% "
-        f"(+{overall_u2 - overall_u1:.2f} điểm %)  ·  Tổng số bộ: {sum_n1} → {sum_n2} (+{sum_n2 - sum_n1} bộ)",
+        f"({overall_u2 - overall_u1:+.2f} điểm %)  ·  Tổng số bộ: {sum_n1} → {sum_n2} ({sum_n2 - sum_n1:+d} bộ)",
         size=13,
         color=INK,
         weight="bold",

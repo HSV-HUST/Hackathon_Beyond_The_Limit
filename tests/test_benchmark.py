@@ -194,6 +194,32 @@ class TestBenchmarkRules(unittest.TestCase):
             self.assertTrue(svg_bands.tag.endswith("svg"))
             self.assertTrue(svg_cases.tag.endswith("svg"))
 
+            # Verify negative delta formatting never prints "+-"
+            swapped = [
+                {**loaded_rows[0], "solver": "v2"},
+                {**loaded_rows[1], "solver": "v1"},
+            ]
+            neg_svg = render_band_comparison_svg(swapped)
+            self.assertNotIn("+-", neg_svg)
+            self.assertIn("(-1 bộ)", neg_svg)
+
+            # Verify unrenderable geometry (NaN) with save_dir does not crash batch
+            def nan_solver(_inst: ProblemInstance, _tl: float) -> list[Placement]:
+                return [
+                    Placement(set_id=1, piece_id="R1", vertices=[(float("nan"), 0), (60, 0), (60, 80), (0, 80)]),
+                ]
+
+            e_nan = evaluate_instance(
+                self.instance,
+                solver_fn=nan_solver,
+                file_name="set_nan.json",
+                solver_name="v2",
+                save_dir=save_dir,
+            )
+            self.assertEqual(e_nan.status, "INVALID")
+            self.assertTrue((save_dir / "set_nan_v2.json").exists())
+            self.assertFalse((save_dir / "set_nan_v2.svg").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

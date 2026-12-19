@@ -85,9 +85,12 @@ Tài liệu này tổng hợp toàn bộ kết quả benchmark chính thức gi�
 # 1. Benchmark đối đầu 15 file Dev (15s/file) + xuất CSV & ảnh SVG sơ đồ cắt
 python -m benchmark.run_benchmark data/ITHackathon --manifest benchmark/splits/dev.txt --solver both --time-limit 15 --out-csv outputs/benchmark/dev_15_15s.csv --save-dir outputs/b3_assets/layouts
 
-# 2. Benchmark đối đầu 100 file Val (5s/file) + xuất CSV
+# 2. Tái lập riêng ca tiêu biểu set_000000.json (15s/file) + xuất cặp ảnh SVG
+python -m benchmark.run_benchmark data/ITHackathon --limit 1 --solver both --time-limit 15 --save-dir outputs/b3_assets/layouts
+
+# 3. Benchmark đối đầu 100 file Val (5s/file) + xuất CSV
 python -m benchmark.run_benchmark data/ITHackathon --manifest benchmark/splits/val.txt --solver both --time-limit 5 --out-csv outputs/benchmark/val_100_5s.csv
 
-# 3. Xuất 2 biểu đồ SVG tổng hợp cho Mục B3
+# 4. Xuất 2 biểu đồ SVG tổng hợp cho Mục B3
 python -m benchmark.export_b3_assets --val-csv outputs/benchmark/val_100_5s.csv --dev-csv outputs/benchmark/dev_15_15s.csv --out-dir outputs/b3_assets
 ```

@@ -237,8 +237,13 @@ def evaluate_instance(
         save_dir.mkdir(parents=True, exist_ok=True)
         stem = Path(file_name).stem
         dump_placements(placements, save_dir / f"{stem}_{solver_name}.json")
-        svg_text = render_svg(instance, placements, result=render_result)
-        (save_dir / f"{stem}_{solver_name}.svg").write_text(svg_text, encoding="utf-8")
+        try:
+            svg_text = render_svg(instance, placements, result=render_result)
+            (save_dir / f"{stem}_{solver_name}.svg").write_text(svg_text, encoding="utf-8")
+        except ValueError:
+            # Skip SVG rendering if geometry is unrenderable (e.g. NaN or unknown piece_id);
+            # the JSON artifact and INVALID/ERROR benchmark entry are still preserved.
+            pass
 
     return BenchmarkEntry(
         status=status,
@@ -416,8 +421,8 @@ def run(
         wa_saved = s1.total_wa - s2.total_wa
         print(
             f"Head-to-Head (v2 vs v1): wins={wins}, ties={ties}, losses={losses} | "
-            f"delta_sets=+{s2.total_sets - s1.total_sets} ({s1.mean_sets:.2f} -> {s2.mean_sets:.2f}) | "
-            f"delta_util=+{(s2.mean_utilization - s1.mean_utilization) * 100:.2f}pp | "
+            f"delta_sets={s2.total_sets - s1.total_sets:+d} ({s1.mean_sets:.2f} -> {s2.mean_sets:.2f}) | "
+            f"delta_util={(s2.mean_utilization - s1.mean_utilization) * 100:+.2f}pp | "
             f"WA_saved={wa_saved:,.2f} mm^2",
             flush=True,
         )
