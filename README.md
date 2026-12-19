@@ -1,6 +1,48 @@
-# IT Hackathon 2026 — Beyond The Limit
+# IT Hackathon 2026 — HSV_HUST Nesting Studio (`Beyond The Limit`)
 
-> Kho mã nguồn chính thức cho giai đoạn phát triển **MVP Vòng loại** của đội thi tham gia **IT Hackathon 2026** (Đoàn – Hội Sinh viên Khoa CNTT, Trường Đại học Quốc tế – ĐHQG TP.HCM & Nhà tài trợ **PPJ Group – Công ty CP Quốc tế Phong Phú**).
+> Kho mã nguồn chính thức của đội **HSV_HUST** (Đại học Bách khoa Hà Nội) tham gia **IT Hackathon 2026** (Đoàn – Hội Sinh viên Khoa CNTT, Trường Đại học Quốc tế – ĐHQG TP.HCM & Nhà tài trợ **PPJ Group – Công ty CP Quốc tế Phong Phú**).
+>
+> **Tên đề tài:** *Tối ưu hóa sơ đồ cắt vải bằng thuật toán No-Fit Polygon xếp xen kẽ đa bộ kết hợp chấm điểm hình học AI và Simulated Annealing*  
+> *(AI-Guided Interleaved Multi-Set No-Fit Polygon and Simulated Annealing Optimization for 2D Garment Marker Making)*
+
+---
+
+## 0. Tóm tắt Kết quả MVP & Tài liệu đối chứng nhanh (Cho Ban Giám khảo)
+
+Toàn bộ mã nguồn MVP (v1 Baseline BLF & v2 AI + NFP + Simulated Annealing), bộ kiểm định hình học vector độc lập (`src/checker.py`), **80/80 unit tests** và ứng dụng **Web UI Demo** đã hoàn thiện, vận hành **100% cục bộ (offline)** với **0% vi phạm** khe dao cắt `1 mm` và **0% quá giờ**:
+
+| Tập kiểm thử (đơn luồng) | Phiên bản | Hợp lệ (`checker`) | Tổng bộ ($n$) | Bộ TB | Dùng vải TB | Dùng vải Max | Tổng $WA$ ($\text{mm}^2$) | TG TB / Max |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Val (100 file, 5s/file)** | MVP v1 (BLF) | 100/100 | 261 | 2,61 | 12,60% | 24,84% | 786.632.767 | 4,75s / 4,75s |
+| **Val (100 file, 5s/file)** | **MVP v2 (AI+NFP+SA)** | **100/100** | **498 (+90,8%)** | **4,98** | **20,67%** | **61,56%** | **713.931.186** | **4,34s / 4,52s** |
+| **Dev (15 file, 15s/file)** | MVP v1 (BLF) | 15/15 | 68 | 4,53 | 22,22% | 58,77% | 105.002.789 | 14,47s / 14,75s |
+| **Dev (15 file, 15s/file)** | **MVP v2 (AI+NFP+SA)** | **15/15** | **199 (×2,93)** | **13,27** | **58,50%** | **71,94%** | **56.023.180 (-46,65%)** | **14,23s / 14,34s** |
+
+### Liên kết nhanh các thành phần & báo cáo
+- **Hồ sơ đăng ký & Thuyết minh Mẫu S1:** [`docs/Tài liệu cuộc thi/01 - Hồ sơ đăng ký IT Hackathon - HSV_HUST.docx`](docs/Tài%20liệu%20cuộc%20thi/01%20-%20Hồ%20sơ%20đăng%20ký%20IT%20Hackathon%20-%20HSV_HUST.docx)
+- **Báo cáo Thực nghiệm & Benchmark Mục B3 (v1 vs v2):** [`docs/benchmark-b3.md`](docs/benchmark-b3.md)
+- **Báo cáo EDA 1.000 file & Phân tầng tập chuẩn:** [`docs/eda-benchmark.md`](docs/eda-benchmark.md) & [`benchmark/splits/`](benchmark/splits/)
+- **Kiến trúc thuật toán MVP v2 & Định hướng AI Agent Vòng Chung kết:** [`docs/ai-agent-architecture.md`](docs/ai-agent-architecture.md)
+- **Mã nguồn lõi (Checker, NFP/IFP, AI Scorer, Solver v1 & v2, Visualizer):** [`src/`](src/)
+- **Web UI Demo cục bộ (chạy 1 cú nhấp trên Windows):** [`ui/`](ui/) & [`Mo-demo.bat`](Mo-demo.bat)
+- **Bộ kiểm thử tự động (80/80 unit tests):** [`tests/`](tests/)
+- **Nhật ký khai báo AI & Giấy phép mã nguồn mở (Điều 10 & 22 Thể lệ):** [`AI_USAGE_AND_LICENSES.md`](AI_USAGE_AND_LICENSES.md)
+
+### Minh họa trực quan kết quả thực nghiệm (Mục B3)
+
+![So sánh hiệu suất sử dụng vải MVP v1 vs MVP v2 trên 100 file tập Val (5s)](docs/images/fig1_val_bands.png)
+
+![Đối chiếu số bộ hoàn chỉnh trên 15 file tập Dev (15s) — MVP v2 thắng 15/15 file](docs/images/fig2_dev_sets.png)
+
+**Đối chiếu sơ đồ cắt thực tế trên `set_000000.json` (15s): MVP v1 (10 bộ / 27,9%) vs MVP v2 (26 bộ / 72,5%):**
+
+![set_000000 MVP v1](docs/images/fig3a_set000000_v1.png)
+![set_000000 MVP v2](docs/images/fig3b_set000000_v2.png)
+
+**Đối chiếu sơ đồ cắt trên bộ rập độ khó Cao `set_000949.json` (15s): MVP v1 (4 bộ / 20,3%) vs MVP v2 (14 bộ / 71,1%):**
+
+![set_000949 MVP v1](docs/images/fig4a_set000949_v1.png)
+![set_000949 MVP v2](docs/images/fig4b_set000949_v2.png)
 
 ---
 
@@ -107,18 +149,40 @@ Bài toán mô phỏng khâu **lập sơ đồ cắt vải (marker making)** tro
 ```text
 .
 ├── docs/
-│   └── Tài liệu cuộc thi/        # Hồ sơ mẫu S1 (.doc), Đề thi (.docx), Thể lệ (.docx)
+│   ├── Tài liệu cuộc thi/
+│   │   ├── 01 - Hồ sơ đăng ký IT Hackathon - HSV_HUST.docx  # Thuyết minh Mẫu S1 hoàn chỉnh
+│   │   ├── 01 - Hồ sơ đăng ký IT Hackathon.doc              # Biểu mẫu gốc BTC
+│   │   ├── 02 - Đề thi IT Hackathon 2026.docx               # Đề bài Vòng loại
+│   │   └── 03 - Thể lệ IT Hackathon.docx                    # Thể lệ cuộc thi
+│   ├── images/                                              # 6 hình biểu đồ & sơ đồ cắt chất lượng cao (Mục B3)
+│   ├── eda-benchmark.md                                     # Báo cáo EDA 1.000 file & phân tầng tập chuẩn
+│   ├── ai-agent-architecture.md                             # Thiết kế MVP v2 & Copilot Agent Vòng Chung kết
+│   └── benchmark-b3.md                                      # Báo cáo Benchmark đối chứng v1 vs v2
 ├── src/
 │   ├── __init__.py
 │   ├── io_parser.py              # Đọc/ghi JSON Input & Output (>= 9 chữ số thập phân)
-│   ├── checker.py                # Local Checker hình học vector chính xác (Nam Hải)
-│   └── solver.py                 # Thuật toán xếp rập BLF / NFP / Metaheuristic (Dương + Hải)
+│   ├── checker.py                # Local Checker hình học vector chính xác 100% (CLI + API)
+│   ├── geometry_utils.py         # Chuẩn hóa phép quay/tịnh tiến, vỏ đệm ngoại tiếp 0,502 mm & AABB index
+│   ├── nfp.py                    # Phân rã lồi Hertel–Mehlhorn (0°), Minkowski O(p+q), NfpCache & NfpSheet
+│   ├── ai_scorer.py              # Trích xuất 6 đặc trưng hình học NumPy (< 15 ms, offline 100%)
+│   ├── solver.py                 # MVP v1 Baseline BLF (solve_blf) & cổng gọi mặc định (solve -> solve_v2)
+│   ├── solver_v2.py              # MVP v2 Anytime (1-angle Seed -> Xen kẽ 2 bộ -> Simulated Annealing)
+│   └── visualizer.py             # Xuất sơ đồ cắt SVG (lật trục y_svg = W - y, tô màu theo bộ, đánh dấu lỗi)
+├── ui/
+│   ├── server.py                 # HTTP Server cục bộ (kiểm định CCW, áp luật phạt timeout/invalid)
+│   ├── index.html                # Giao diện Web UI Demo trực quan
+│   ├── app.js                    # Tương tác lọc theo bộ, phóng to, tải SVG
+│   ├── style.css
+│   └── sample.json               # Bộ rập mẫu chạy thử ngay khi mở Web UI
 ├── benchmark/
-│   └── run_benchmark.py          # Chạy benchmark hàng loạt, thống kê WA, n, % vải, runtime (Hải Yến)
-├── tests/
-│   └── test_smoke.py             # Unit test kiểm thử I/O, checker và solver
-├── AI_USAGE_AND_LICENSES.md      # Nhật ký khai báo công cụ AI & giấy phép thư viện (bắt buộc theo Thể lệ)
-├── requirements.txt              # Danh sách thư viện Python
+│   ├── run_eda.py                # Phân tích EDA 1.000 file & trích xuất tập chuẩn Dev/Val/Full
+│   ├── run_benchmark.py          # Chạy benchmark hàng loạt, đối đầu v1 vs v2, xuất CSV 18 cột & SVG
+│   ├── export_b3_assets.py       # Kết xuất biểu đồ tổng hợp so sánh v1 vs v2 cho Mục B3
+│   └── splits/                   # Danh sách phân tầng chuẩn: dev.txt (15), val.txt (100), full.txt (1.000)
+├── tests/                        # 80 unit tests (checker, geometry_utils, nfp, solver v1/v2, benchmark, visualizer, web UI)
+├── Mo-demo.bat                   # Kịch bản mở nhanh Web UI Demo trên Windows
+├── AI_USAGE_AND_LICENSES.md      # Nhật ký khai báo công cụ AI & giấy phép thư viện (Điều 10 & 22 Thể lệ)
+├── requirements.txt              # Danh sách thư viện Python (shapely>=2.1.0, numpy, pytest)
 ├── .gitignore
 └── README.md
 ```
@@ -143,13 +207,16 @@ git clone https://github.com/miqua2308/ITHackathon.git data/ITHackathon
 ```
 *(Thư mục `data/` đã được đưa vào `.gitignore` để tránh push 1.000 file JSON lên repo.)*
 
-### 6.3. Chạy kiểm thử & Benchmark
+### 6.3. Chạy kiểm thử, Checker & Benchmark đối chứng
 ```powershell
-# Chạy unit tests
+# 1. Chạy toàn bộ 80 unit tests
 python -m unittest discover -s tests -v
 
-# Chạy benchmark trên 10 file đầu tiên
-python -m benchmark.run_benchmark data/ITHackathon --limit 10
+# 2. Chạy đối đầu MVP v1 (BLF) vs MVP v2 (AI+NFP+SA) trên 15 file tập Dev (15s/file)
+python -m benchmark.run_benchmark data/ITHackathon --manifest benchmark/splits/dev.txt --compare --time-limit 15 --csv outputs/dev_compare.csv
+
+# 3. Kiểm định độc lập một cặp file Input / Output bằng Local Checker
+python -m src.checker data/ITHackathon/train/set_000000.json outputs/set_000000_out.json
 ```
 
 ### Web UI Demo (Issue #6)
