@@ -1,12 +1,26 @@
 """Unit tests for official benchmark scoring rules and dataset discovery."""
 
+import csv
 import json
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
-from benchmark.run_benchmark import evaluate_instance, resolve_json_files
+from benchmark.export_b3_assets import (
+    load_benchmark_csv,
+    render_band_comparison_svg,
+    render_case_sets_svg,
+)
+from benchmark.run_benchmark import (
+    CSV_COLUMNS,
+    evaluate_instance,
+    resolve_json_files,
+    resolve_solvers,
+    summarize_entries,
+    write_csv,
+)
 from src.io_parser import PieceSpec, Placement, ProblemInstance
 
 
@@ -109,6 +123,102 @@ class TestBenchmarkRules(unittest.TestCase):
         self.assertEqual(entry.num_sets, 0)
         self.assertEqual(entry.waste_area, self.sheet_area)
         self.assertEqual(entry.utilization, 0.0)
+
+    def test_runtime_exception_penalized_without_crashing_batch(self) -> None:
+        def crashing_solver(_inst: ProblemInstance, _tl: float) -> list[Placement]:
+            raise RuntimeError("boom")
+
+        entry = evaluate_instance(
+            self.instance,
+            solver_fn=crashing_solver,
+            time_limit_sec=5.0,
+            file_name="set_err.json",
+            solver_name="v2",
+        )
+        self.assertEqual(entry.status, "ERROR")
+        self.assertFalse(entry.valid)
+        self.assertEqual(entry.num_sets, 0)
+        self.assertEqual(entry.waste_area, self.sheet_area)
+        self.assertEqual(entry.utilization, 0.0)
+        self.assertIn("RuntimeError: boom", entry.error_detail)
+
+    def test_resolve_solvers_csv_artifacts_summary_and_b3_charts(self) -> None:
+        self.assertEqual([name for name, _ in resolve_solvers("both")], ["v1", "v2"])
+        with self.assertRaises(ValueError):
+            resolve_solvers("v99")
+
+        def v1_mock(_inst: ProblemInstance, _tl: float) -> list[Placement]:
+            return [
+                Placement(set_id=1, piece_id="R1", vertices=[(0, 0), (60, 0), (60, 80), (0, 80)]),
+                Placement(set_id=1, piece_id="R1", vertices=[(61, 0), (121, 0), (121, 80), (61, 80)]),
+            ]
+
+        def v2_mock(_inst: ProblemInstance, _tl: float) -> list[Placement]:
+            return [
+                Placement(set_id=1, piece_id="R1", vertices=[(0, 0), (60, 0), (60, 80), (0, 80)]),
+                Placement(set_id=1, piece_id="R1", vertices=[(61, 0), (121, 0), (121, 80), (61, 80)]),
+                Placement(set_id=2, piece_id="R1", vertices=[(122, 0), (182, 0), (182, 80), (122, 80)]),
+                Placement(set_id=2, piece_id="R1", vertices=[(183, 0), (243, 0), (243, 80), (183, 80)]),
+            ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            save_dir = root / "saved"
+            csv_path = root / "bench.csv"
+
+            e1 = evaluate_instance(
+                self.instance, solver_fn=v1_mock, file_name="set_000001.json", solver_name="v1", save_dir=save_dir
+            )
+            e2 = evaluate_instance(
+                self.instance, solver_fn=v2_mock, file_name="set_000001.json", solver_name="v2", save_dir=save_dir
+            )
+            self.assertTrue((save_dir / "set_000001_v1.json").exists())
+            self.assertTrue((save_dir / "set_000001_v2.svg").exists())
+            self.assertEqual(e2.num_sets, 2)
+            self.assertGreater(e2.n_max, 0)
+
+            write_csv([e1, e2], csv_path)
+            with csv_path.open("r", encoding="utf-8") as handle:
+                reader = csv.DictReader(handle)
+                self.assertEqual(reader.fieldnames, CSV_COLUMNS)
+                rows = list(reader)
+            self.assertEqual(len(rows), 2)
+
+            summary = summarize_entries([e2], "v2")
+            self.assertEqual(summary.ok_count, 1)
+            self.assertEqual(summary.total_sets, 2)
+
+            loaded_rows = load_benchmark_csv(csv_path)
+            svg_bands = ET.fromstring(render_band_comparison_svg(loaded_rows))
+            svg_cases = ET.fromstring(render_case_sets_svg(loaded_rows))
+            self.assertTrue(svg_bands.tag.endswith("svg"))
+            self.assertTrue(svg_cases.tag.endswith("svg"))
+
+            # Verify negative delta formatting never prints "+-"
+            swapped = [
+                {**loaded_rows[0], "solver": "v2"},
+                {**loaded_rows[1], "solver": "v1"},
+            ]
+            neg_svg = render_band_comparison_svg(swapped)
+            self.assertNotIn("+-", neg_svg)
+            self.assertIn("(-1 bộ)", neg_svg)
+
+            # Verify unrenderable geometry (NaN) with save_dir does not crash batch
+            def nan_solver(_inst: ProblemInstance, _tl: float) -> list[Placement]:
+                return [
+                    Placement(set_id=1, piece_id="R1", vertices=[(float("nan"), 0), (60, 0), (60, 80), (0, 80)]),
+                ]
+
+            e_nan = evaluate_instance(
+                self.instance,
+                solver_fn=nan_solver,
+                file_name="set_nan.json",
+                solver_name="v2",
+                save_dir=save_dir,
+            )
+            self.assertEqual(e_nan.status, "INVALID")
+            self.assertTrue((save_dir / "set_nan_v2.json").exists())
+            self.assertFalse((save_dir / "set_nan_v2.svg").exists())
 
 
 if __name__ == "__main__":
